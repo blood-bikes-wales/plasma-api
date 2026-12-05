@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\JobListLayout;
+use App\Enums\JobListSort;
 use App\Models\Concerns\HasUuidPrimaryKey;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
@@ -13,18 +15,22 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'user_id',
     'show_completed_jobs',
+    'job_list_sort',
+    'job_list_layout',
 ])]
 class UserSetting extends Model
 {
     use HasUuidPrimaryKey;
 
     /**
-     * Mirrors the column default so a freshly created model reads as the defaults.
+     * Mirrors the column defaults so a freshly created model reads as the defaults.
      *
      * @var array<string, mixed>
      */
     protected $attributes = [
         'show_completed_jobs' => false,
+        'job_list_sort' => 'createdAt',
+        'job_list_layout' => 'list',
     ];
 
     /**
@@ -34,6 +40,8 @@ class UserSetting extends Model
     {
         return [
             'show_completed_jobs' => 'boolean',
+            'job_list_sort' => JobListSort::class,
+            'job_list_layout' => JobListLayout::class,
         ];
     }
 

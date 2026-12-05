@@ -63,7 +63,7 @@ final class OperationalShiftService
 
         // Slow external call: do it before the transaction so no row locks are held while waiting.
         // Never fails the logon; null when unrostered or Three Rings is unavailable.
-        $shiftType = $this->shiftTypes->resolve($volunteer->id, now());
+        $roster = $this->shiftTypes->resolve($volunteer->id, now());
 
         try {
             $shift = DB::transaction(fn (): OperationalShift => $this->createActiveShift(
@@ -72,7 +72,7 @@ final class OperationalShiftService
                 $bikeId,
                 $startMileage,
                 $reason,
-                $shiftType,
+                $roster,
             ));
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages([
@@ -165,7 +165,7 @@ final class OperationalShiftService
         ?string $bikeId,
         ?int $startMileage,
         ?string $reason,
-        ?string $shiftType,
+        ?ResolvedRosterShift $roster,
     ): OperationalShift {
         $bike = $bikeId === null ? null : $this->lockBike($bikeId);
         $rider = $this->upsertRider($volunteer);
@@ -181,7 +181,9 @@ final class OperationalShiftService
         $shift = OperationalShift::query()->create([
             'rider_id' => $rider->id,
             'bike_id' => $bike?->id,
-            'shift_type' => $shiftType,
+            'shift_type' => $roster?->label,
+            'roster_starts_at' => $roster?->startsAt,
+            'roster_ends_at' => $roster?->endsAt,
             'logged_on_at' => $loggedOnAt,
             'logged_on_by_user_id' => $actor->id,
         ]);

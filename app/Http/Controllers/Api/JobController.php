@@ -12,8 +12,11 @@ use App\Http\Requests\DeliverDeliveryJobRequest;
 use App\Http\Requests\RelayDeliveryJobRequest;
 use App\Http\Requests\ScheduleDeliveryJobRequest;
 use App\Http\Requests\StoreDeliveryJobRequest;
+use App\Http\Requests\UpdateDeliveryJobRequest;
+use App\Http\Resources\DeliveryJobEditResource;
 use App\Http\Resources\DeliveryJobResource;
 use App\Models\User;
+use App\Services\Jobs\DeliveryJobEditService;
 use App\Services\Jobs\DeliveryJobService;
 use App\Services\Users\UserSettingsService;
 use Illuminate\Foundation\Http\FormRequest;
@@ -24,6 +27,7 @@ class JobController extends Controller
 {
     public function __construct(
         private readonly DeliveryJobService $jobs,
+        private readonly DeliveryJobEditService $edits,
         private readonly UserSettingsService $settings,
     ) {}
 
@@ -42,7 +46,11 @@ class JobController extends Controller
 
         return response()->json([
             'data' => DeliveryJobResource::collection(
-                $this->jobs->listByScope($jobScope, $includeOlderCompleted),
+                $this->jobs->listByScope(
+                    $jobScope,
+                    $includeOlderCompleted,
+                    $this->settings->jobListSort($user),
+                ),
             ),
         ]);
     }
@@ -62,6 +70,26 @@ class JobController extends Controller
         return (new DeliveryJobResource($created))
             ->response()
             ->setStatusCode(201);
+    }
+
+    public function update(UpdateDeliveryJobRequest $request, string $job): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $resolved = $this->jobs->resolve($job);
+        $updated = $this->edits->update($user, $resolved, $request->validated());
+
+        return (new DeliveryJobResource($updated))->response();
+    }
+
+    public function edits(string $job): JsonResponse
+    {
+        $resolved = $this->jobs->resolve($job);
+
+        return response()->json([
+            'data' => DeliveryJobEditResource::collection($this->edits->history($resolved)),
+        ]);
     }
 
     public function schedule(ScheduleDeliveryJobRequest $request, string $job): JsonResponse

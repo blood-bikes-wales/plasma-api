@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'rider_id',
     'bike_id',
     'shift_type',
+    'roster_starts_at',
+    'roster_ends_at',
     'logged_on_at',
     'logged_on_by_user_id',
     'logged_off_at',
@@ -36,6 +38,8 @@ class OperationalShift extends Model
     protected function casts(): array
     {
         return [
+            'roster_starts_at' => 'datetime',
+            'roster_ends_at' => 'datetime',
             'logged_on_at' => 'datetime',
             'logged_off_at' => 'datetime',
             'bike_kept_at' => BikeKeptAt::class,

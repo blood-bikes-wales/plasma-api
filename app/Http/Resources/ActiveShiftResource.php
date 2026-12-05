@@ -31,6 +31,8 @@ class ActiveShiftResource extends JsonResource
             'startedAt' => $this->logged_on_at?->toIso8601String(),
             'mileageVarianceReason' => $this->mileageVarianceReason(),
             'shiftType' => $this->shift_type,
+            'rosterStartsAt' => $this->roster_starts_at?->toIso8601String(),
+            'rosterEndsAt' => $this->roster_ends_at?->toIso8601String(),
         ];
     }
 }

@@ -2,6 +2,8 @@
 
 namespace App\Services\Users;
 
+use App\Enums\JobListLayout;
+use App\Enums\JobListSort;
 use App\Models\User;
 use App\Models\UserSetting;
 use Illuminate\Support\Str;
@@ -18,28 +20,69 @@ final class UserSettingsService
     }
 
     /**
-     * Change the user's own setting. One INSERT ... ON CONFLICT (user_id) DO UPDATE, so two
+     * Preferred job list order. No settings row means date created.
+     */
+    public function jobListSort(User $user): JobListSort
+    {
+        return $user->settings?->job_list_sort ?? JobListSort::CreatedAt;
+    }
+
+    /**
+     * Preferred Jobs board layout. No settings row means list.
+     */
+    public function jobListLayout(User $user): JobListLayout
+    {
+        return $user->settings?->job_list_layout ?? JobListLayout::List;
+    }
+
+    /**
+     * Change the caller's own settings. One INSERT ... ON CONFLICT (user_id) DO UPDATE, so two
      * first writes racing each other cannot hit the unique index and fail; the loser just
      * updates. upsert() skips model events, so the uuid is generated here (the row keeps its
      * original id when it already exists).
+     *
+     * Only columns present in `$changes` are updated on conflict; missing keys use defaults
+     * on insert so a first write of one setting does not wipe the others.
+     *
+     * @param  array{show_completed_jobs?: bool, job_list_sort?: string, job_list_layout?: string}  $changes
      */
-    public function updateShowCompletedJobs(User $user, bool $show): void
+    public function update(User $user, array $changes): void
     {
+        if ($changes === []) {
+            return;
+        }
+
         $now = now();
 
-        UserSetting::query()->upsert(
-            [[
-                'id' => (string) Str::uuid(),
-                'user_id' => $user->id,
-                'show_completed_jobs' => $show,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]],
-            ['user_id'],
-            ['show_completed_jobs', 'updated_at'],
-        );
+        $row = [
+            'id' => (string) Str::uuid(),
+            'user_id' => $user->id,
+            'show_completed_jobs' => $changes['show_completed_jobs'] ?? false,
+            'job_list_sort' => $changes['job_list_sort'] ?? JobListSort::CreatedAt->value,
+            'job_list_layout' => $changes['job_list_layout'] ?? JobListLayout::List->value,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ];
+
+        $updateColumns = ['updated_at'];
+        if (array_key_exists('show_completed_jobs', $changes)) {
+            $updateColumns[] = 'show_completed_jobs';
+        }
+        if (array_key_exists('job_list_sort', $changes)) {
+            $updateColumns[] = 'job_list_sort';
+        }
+        if (array_key_exists('job_list_layout', $changes)) {
+            $updateColumns[] = 'job_list_layout';
+        }
+
+        UserSetting::query()->upsert([$row], ['user_id'], $updateColumns);
 
         // The relation may have been read earlier in this request (or be cached as "no row").
         $user->unsetRelation('settings');
+    }
+
+    public function updateShowCompletedJobs(User $user, bool $show): void
+    {
+        $this->update($user, ['show_completed_jobs' => $show]);
     }
 }
