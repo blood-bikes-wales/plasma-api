@@ -58,6 +58,9 @@ Route::middleware(['auth.google', 'roles'])->group(function () {
         Route::get('/jobs/{job}', [JobController::class, 'show'])
             ->whereUuid('job')
             ->name('jobs.show');
+        Route::get('/jobs/{job}/edits', [JobController::class, 'edits'])
+            ->whereUuid('job')
+            ->name('jobs.edits');
     });
 
     Route::middleware('access:view-directory')->group(function () {
@@ -71,6 +74,9 @@ Route::middleware(['auth.google', 'roles'])->group(function () {
 
     Route::middleware('access:create-job')->group(function () {
         Route::post('/jobs', [JobController::class, 'store'])->name('jobs.store');
+        Route::patch('/jobs/{job}', [JobController::class, 'update'])
+            ->whereUuid('job')
+            ->name('jobs.update');
         Route::post('/jobs/{job}/relay', [JobController::class, 'relay'])->name('jobs.relay');
         Route::post('/jobs/{job}/actions/{action}', [JobController::class, 'action'])
             ->whereIn('action', ['allocate', 'collect', 'deliver'])

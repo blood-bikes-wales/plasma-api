@@ -8,6 +8,7 @@ use App\Enums\JobType;
 use App\Models\DeliveryLeg;
 use App\Models\DeliveryRequest;
 use App\Models\Place;
+use App\Services\Jobs\DeliveryJobEditService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -99,6 +100,7 @@ class DeliveryJobResource extends JsonResource
             ),
             'waitingForLeg' => null,
             'allowedActions' => $job->allowedActionNames(),
+            'revision' => app(DeliveryJobEditService::class)->revisionFor($job),
         ];
     }
 
@@ -176,6 +178,7 @@ class DeliveryJobResource extends JsonResource
             ],
             'waitingForLeg' => $leg->waitingForLeg(),
             'allowedActions' => $leg->allowedActionNames(),
+            'revision' => app(DeliveryJobEditService::class)->revisionFor($leg),
         ];
     }
 

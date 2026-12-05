@@ -63,15 +63,23 @@ class ShiftTypeTest extends TestCase
 
         $this->logOn()
             ->assertCreated()
-            ->assertJsonPath('shiftType', 'Milk');
+            ->assertJsonPath('shiftType', 'Milk')
+            ->assertJsonPath('rosterStartsAt', '2026-07-24T19:00:00+00:00')
+            ->assertJsonPath('rosterEndsAt', '2026-07-25T07:00:00+00:00');
 
-        $this->assertDatabaseHas('operational_shifts', ['shift_type' => 'Milk']);
+        $this->assertDatabaseHas('operational_shifts', [
+            'shift_type' => 'Milk',
+            'roster_starts_at' => '2026-07-24 19:00:00',
+            'roster_ends_at' => '2026-07-25 07:00:00',
+        ]);
 
         $this->mockVerifiedClaims();
         $this->withToken('valid-token')
             ->getJson('/api/shifts/active')
             ->assertOk()
-            ->assertJsonPath('data.0.shiftType', 'Milk');
+            ->assertJsonPath('data.0.shiftType', 'Milk')
+            ->assertJsonPath('data.0.rosterStartsAt', '2026-07-24T19:00:00+00:00')
+            ->assertJsonPath('data.0.rosterEndsAt', '2026-07-25T07:00:00+00:00');
     }
 
     public function test_the_title_source_uses_the_shift_title(): void
@@ -213,7 +221,7 @@ class ShiftTypeTest extends TestCase
             $this->shift(2, 'Soon', 'Sepsis', $at->addHours(2)->toIso8601String(), [self::RIDER_ID], 3600),
         ]);
 
-        $this->assertSame('Sepsis', $this->resolver()->resolve(self::RIDER_ID, $at));
+        $this->assertSame('Sepsis', $this->resolver()->resolve(self::RIDER_ID, $at)?->label);
     }
 
     public function test_a_rider_logging_on_early_gets_the_shift_that_has_not_started_yet(): void
@@ -224,7 +232,7 @@ class ShiftTypeTest extends TestCase
             $this->shift(1, 'Day', 'Milk', $at->addMinutes(30)->toIso8601String(), [self::RIDER_ID]),
         ]);
 
-        $this->assertSame('Milk', $this->resolver()->resolve(self::RIDER_ID, $at));
+        $this->assertSame('Milk', $this->resolver()->resolve(self::RIDER_ID, $at)?->label);
     }
 
     public function test_a_shift_that_already_ended_is_not_a_match(): void
@@ -248,7 +256,7 @@ class ShiftTypeTest extends TestCase
             $this->shift(2, 'Later today', 'Sepsis', $at->addHours(9)->toIso8601String(), [self::RIDER_ID], 3600),
         ]);
 
-        $this->assertSame('Sepsis', $this->resolver()->resolve(self::RIDER_ID, $at));
+        $this->assertSame('Sepsis', $this->resolver()->resolve(self::RIDER_ID, $at)?->label);
     }
 
     public function test_a_shift_ending_exactly_now_has_ended(): void
@@ -287,7 +295,7 @@ class ShiftTypeTest extends TestCase
     {
         $this->fakeThreeRings([$this->shift(1, 'Night Cover', "  Milk \n", '2026-07-24T19:00:00.000Z', [self::RIDER_ID])]);
 
-        $this->assertSame('Milk', $this->resolver()->resolve(self::RIDER_ID, CarbonImmutable::now()));
+        $this->assertSame('Milk', $this->resolver()->resolve(self::RIDER_ID, CarbonImmutable::now())?->label);
     }
 
     public function test_a_blank_label_becomes_null(): void

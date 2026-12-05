@@ -158,7 +158,7 @@ class ListDeliveryJobsTest extends TestCase
             ->assertJsonFragment(['reference' => 'JB-1051', 'scheduledCollectionAt' => null]);
     }
 
-    public function test_active_scope_stays_in_last_updated_order_whatever_the_scheduled_time(): void
+    public function test_active_scope_defaults_to_date_created_order_whatever_the_scheduled_time(): void
     {
         // Which jobs are "due today" depends on the viewer's own day, which the
         // API does not know, so it does not reorder by schedule. The app does.
@@ -182,7 +182,7 @@ class ListDeliveryJobsTest extends TestCase
             ->assertJsonPath('data.2.reference', 'JB-1060');
     }
 
-    public function test_active_jobs_last_updated_at_the_same_moment_are_listed_highest_id_first(): void
+    public function test_active_jobs_created_at_the_same_moment_are_listed_highest_id_first(): void
     {
         Carbon::setTestNow('2026-08-29 10:00:00');
         $one = DeliveryJob::factory()->create(['reference' => 'JB-1080']);
@@ -204,6 +204,41 @@ class ListDeliveryJobsTest extends TestCase
                 $this->withToken('valid-token')->getJson('/api/jobs/active')->assertOk()->json('data')
             )->pluck('reference')->all(),
         );
+    }
+
+    public function test_active_scope_honours_the_callers_job_list_sort_setting(): void
+    {
+        // Older create, newer update vs newer create, older update — so the two
+        // sort modes disagree on which job comes first.
+        DeliveryJob::factory()->create([
+            'reference' => 'JB-1200',
+            'created_at' => '2026-08-29 09:00:00',
+            'updated_at' => '2026-08-29 12:00:00',
+        ]);
+        DeliveryJob::factory()->create([
+            'reference' => 'JB-1201',
+            'created_at' => '2026-08-29 10:00:00',
+            'updated_at' => '2026-08-29 11:00:00',
+        ]);
+
+        $this->fakeDirectory($this->volunteer('Controller'));
+        $this->mockVerifiedClaims();
+
+        $this->withToken('valid-token')
+            ->getJson('/api/jobs/active')
+            ->assertOk()
+            ->assertJsonPath('data.0.reference', 'JB-1201')
+            ->assertJsonPath('data.1.reference', 'JB-1200');
+
+        $this->withToken('valid-token')
+            ->patchJson('/api/me', ['jobListSort' => 'updatedAt'])
+            ->assertOk();
+
+        $this->withToken('valid-token')
+            ->getJson('/api/jobs/active')
+            ->assertOk()
+            ->assertJsonPath('data.0.reference', 'JB-1200')
+            ->assertJsonPath('data.1.reference', 'JB-1201');
     }
 
     public function test_a_future_relay_parent_is_listed_once_without_its_legs_as_separate_jobs(): void

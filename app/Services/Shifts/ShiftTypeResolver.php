@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Works out the Three Rings shift type (for example Milk, Sepsis or Swansea Bay)
+ * Works out the Three Rings shift (for example Milk, Sepsis or Swansea Bay)
  * to show against a rider who logs on. Read-only: it only reads rota data from
  * Three Rings and never fails the caller, because the label is a nicety.
  */
@@ -36,7 +36,7 @@ final class ShiftTypeResolver
     /**
      * @param  int  $externalId  The rider's Three Rings volunteer id.
      */
-    public function resolve(int $externalId, CarbonInterface $at): ?string
+    public function resolve(int $externalId, CarbonInterface $at): ?ResolvedRosterShift
     {
         // Shift::volunteerIds uses 0 for an entry without an id, so never match on it.
         if ($externalId <= 0) {
@@ -55,7 +55,20 @@ final class ShiftTypeResolver
                 $at,
             );
 
-            return $shift === null ? null : $this->label($shift);
+            if ($shift === null) {
+                return null;
+            }
+
+            $label = $this->label($shift);
+            if ($label === null) {
+                return null;
+            }
+
+            return new ResolvedRosterShift(
+                label: $label,
+                startsAt: $shift->startsAt,
+                endsAt: $shift->endsAt,
+            );
         } catch (ThreeRingsException $exception) {
             Log::warning('Could not look up the Three Rings shift type; logging on without one.', [
                 'external_id' => $externalId,

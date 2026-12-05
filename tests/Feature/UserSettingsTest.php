@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Enums\JobListLayout;
+use App\Enums\JobListSort;
 use App\Models\User;
 use App\Models\UserSetting;
 use App\Services\Users\UserSettingsService;
@@ -27,7 +29,7 @@ class UserSettingsTest extends TestCase
         $this->patchJson('/api/me', ['showCompletedJobs' => true])->assertUnauthorized();
     }
 
-    public function test_a_new_user_defaults_to_hiding_old_completed_jobs_without_a_settings_row(): void
+    public function test_a_new_user_defaults_without_a_settings_row(): void
     {
         $this->fakeDirectory([$this->volunteer('Controller')]);
         $this->mockVerifiedClaims();
@@ -35,12 +37,14 @@ class UserSettingsTest extends TestCase
         $this->withToken('valid-token')
             ->getJson('/api/me')
             ->assertOk()
-            ->assertJsonPath('settings.showCompletedJobs', false);
+            ->assertJsonPath('settings.showCompletedJobs', false)
+            ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value)
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value);
 
         $this->assertSame(0, UserSetting::query()->count());
     }
 
-    public function test_patching_me_saves_the_setting_and_returns_the_updated_profile(): void
+    public function test_patching_me_saves_show_completed_jobs_and_returns_the_updated_profile(): void
     {
         $this->fakeDirectory([$this->volunteer('Controller')]);
         $this->mockVerifiedClaims();
@@ -50,7 +54,9 @@ class UserSettingsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('email', 'rider@bloodbikes.wales')
             ->assertJsonPath('roles', ['controller'])
-            ->assertJsonPath('settings.showCompletedJobs', true);
+            ->assertJsonPath('settings.showCompletedJobs', true)
+            ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value)
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value);
 
         $this->withToken('valid-token')
             ->getJson('/api/me')
@@ -67,6 +73,77 @@ class UserSettingsTest extends TestCase
             ->assertJsonPath('settings.showCompletedJobs', false);
 
         $this->assertSame(1, UserSetting::query()->count(), 'One row per user, updated in place.');
+    }
+
+    public function test_patching_me_saves_job_list_sort_independently(): void
+    {
+        $this->fakeDirectory([$this->volunteer('Controller')]);
+        $this->mockVerifiedClaims();
+
+        $this->withToken('valid-token')
+            ->patchJson('/api/me', ['jobListSort' => JobListSort::UpdatedAt->value])
+            ->assertOk()
+            ->assertJsonPath('settings.jobListSort', JobListSort::UpdatedAt->value)
+            ->assertJsonPath('settings.showCompletedJobs', false)
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value);
+
+        $this->withToken('valid-token')
+            ->patchJson('/api/me', ['showCompletedJobs' => true])
+            ->assertOk()
+            ->assertJsonPath('settings.showCompletedJobs', true)
+            ->assertJsonPath('settings.jobListSort', JobListSort::UpdatedAt->value);
+
+        $this->withToken('valid-token')
+            ->patchJson('/api/me', ['jobListSort' => JobListSort::CreatedAt->value])
+            ->assertOk()
+            ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value)
+            ->assertJsonPath('settings.showCompletedJobs', true);
+
+        $this->assertSame(1, UserSetting::query()->count());
+    }
+
+    public function test_patching_me_saves_job_list_layout_independently(): void
+    {
+        $this->fakeDirectory([$this->volunteer('Controller')]);
+        $this->mockVerifiedClaims();
+
+        $this->withToken('valid-token')
+            ->patchJson('/api/me', ['jobListLayout' => JobListLayout::Cards->value])
+            ->assertOk()
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::Cards->value)
+            ->assertJsonPath('settings.showCompletedJobs', false)
+            ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value);
+
+        $this->withToken('valid-token')
+            ->patchJson('/api/me', ['jobListSort' => JobListSort::UpdatedAt->value])
+            ->assertOk()
+            ->assertJsonPath('settings.jobListSort', JobListSort::UpdatedAt->value)
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::Cards->value);
+
+        $this->withToken('valid-token')
+            ->patchJson('/api/me', ['jobListLayout' => JobListLayout::List->value])
+            ->assertOk()
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value)
+            ->assertJsonPath('settings.jobListSort', JobListSort::UpdatedAt->value);
+
+        $this->assertSame(1, UserSetting::query()->count());
+    }
+
+    public function test_patching_me_can_send_all_settings_at_once(): void
+    {
+        $this->fakeDirectory([$this->volunteer('Controller')]);
+        $this->mockVerifiedClaims();
+
+        $this->withToken('valid-token')
+            ->patchJson('/api/me', [
+                'showCompletedJobs' => true,
+                'jobListSort' => JobListSort::UpdatedAt->value,
+                'jobListLayout' => JobListLayout::Cards->value,
+            ])
+            ->assertOk()
+            ->assertJsonPath('settings.showCompletedJobs', true)
+            ->assertJsonPath('settings.jobListSort', JobListSort::UpdatedAt->value)
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::Cards->value);
     }
 
     public function test_patching_me_only_changes_the_signed_in_user(): void
@@ -107,14 +184,20 @@ class UserSettingsTest extends TestCase
             $this->volunteer('Controller', 'other@bloodbikes.wales', 100002),
         ]);
         $this->mockVerifiedClaims();
-        $this->withToken('valid-token')->patchJson('/api/me', ['showCompletedJobs' => true])->assertOk();
+        $this->withToken('valid-token')->patchJson('/api/me', [
+            'showCompletedJobs' => true,
+            'jobListSort' => JobListSort::UpdatedAt->value,
+            'jobListLayout' => JobListLayout::Cards->value,
+        ])->assertOk();
 
         $this->mockVerifiedClaims('other@bloodbikes.wales', 'google-sub-456');
         $this->withToken('valid-token')
             ->getJson('/api/me')
             ->assertOk()
             ->assertJsonPath('email', 'other@bloodbikes.wales')
-            ->assertJsonPath('settings.showCompletedJobs', false);
+            ->assertJsonPath('settings.showCompletedJobs', false)
+            ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value)
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value);
     }
 
     #[DataProvider('everyRole')]
@@ -124,9 +207,9 @@ class UserSettingsTest extends TestCase
         $this->mockVerifiedClaims();
 
         $this->withToken('valid-token')
-            ->patchJson('/api/me', ['showCompletedJobs' => true])
+            ->patchJson('/api/me', ['jobListLayout' => JobListLayout::Cards->value])
             ->assertOk()
-            ->assertJsonPath('settings.showCompletedJobs', true);
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::Cards->value);
     }
 
     public function test_a_signed_in_user_with_no_roles_can_read_and_change_their_own_setting(): void
@@ -142,7 +225,7 @@ class UserSettingsTest extends TestCase
     }
 
     #[DataProvider('invalidPayloads')]
-    public function test_the_payload_is_validated(array $payload): void
+    public function test_the_payload_is_validated(array $payload, string $errorKey): void
     {
         $this->fakeDirectory([$this->volunteer('Controller')]);
         $this->mockVerifiedClaims();
@@ -150,7 +233,7 @@ class UserSettingsTest extends TestCase
         $this->withToken('valid-token')
             ->patchJson('/api/me', $payload)
             ->assertUnprocessable()
-            ->assertJsonValidationErrors('showCompletedJobs');
+            ->assertJsonValidationErrors($errorKey);
 
         $this->assertSame(0, UserSetting::query()->count());
     }
@@ -174,6 +257,19 @@ class UserSettingsTest extends TestCase
         $this->assertTrue($service->showCompletedJobs(User::query()->findOrFail($user->id)));
     }
 
+    public function test_a_first_write_of_layout_does_not_clobber_other_defaults(): void
+    {
+        $user = User::factory()->create();
+        $service = app(UserSettingsService::class);
+
+        $service->update($user, ['job_list_layout' => JobListLayout::Cards->value]);
+
+        $fresh = User::query()->findOrFail($user->id);
+        $this->assertSame(JobListLayout::Cards, $service->jobListLayout($fresh));
+        $this->assertSame(JobListSort::CreatedAt, $service->jobListSort($fresh));
+        $this->assertFalse($service->showCompletedJobs($fresh));
+    }
+
     /**
      * @return array<string, array{string}>
      */
@@ -188,15 +284,19 @@ class UserSettingsTest extends TestCase
     }
 
     /**
-     * @return array<string, array{array<string, mixed>}>
+     * @return array<string, array{array<string, mixed>, string}>
      */
     public static function invalidPayloads(): array
     {
         return [
-            'missing' => [[]],
-            'null' => [['showCompletedJobs' => null]],
-            'a word' => [['showCompletedJobs' => 'maybe']],
-            'an array' => [['showCompletedJobs' => []]],
+            'missing' => [[], 'showCompletedJobs'],
+            'null show' => [['showCompletedJobs' => null], 'showCompletedJobs'],
+            'a word for show' => [['showCompletedJobs' => 'maybe'], 'showCompletedJobs'],
+            'an array for show' => [['showCompletedJobs' => []], 'showCompletedJobs'],
+            'unknown sort' => [['jobListSort' => 'priority'], 'jobListSort'],
+            'null sort' => [['jobListSort' => null], 'jobListSort'],
+            'unknown layout' => [['jobListLayout' => 'table'], 'jobListLayout'],
+            'null layout' => [['jobListLayout' => null], 'jobListLayout'],
         ];
     }
 }

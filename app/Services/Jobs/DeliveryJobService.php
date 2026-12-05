@@ -3,6 +3,7 @@
 namespace App\Services\Jobs;
 
 use App\Enums\JobAction;
+use App\Enums\JobListSort;
 use App\Enums\JobScope;
 use App\Enums\JobStatus;
 use App\Enums\JobType;
@@ -150,8 +151,11 @@ final class DeliveryJobService
      *
      * @return Collection<int, DeliveryRequest|DeliveryLeg>
      */
-    public function listByScope(JobScope $scope, bool $includeOlderCompleted = true): Collection
-    {
+    public function listByScope(
+        JobScope $scope,
+        bool $includeOlderCompleted = true,
+        JobListSort $sort = JobListSort::CreatedAt,
+    ): Collection {
         $query = DeliveryRequest::query()
             ->whereIn('status', $scope->statuses())
             ->with(self::REQUEST_RELATIONS);
@@ -161,7 +165,7 @@ final class DeliveryJobService
         }
 
         $requests = $query
-            ->orderByDesc('updated_at')
+            ->orderByDesc($sort->column())
             ->orderByDesc('id')
             ->get()
             ->each(static fn (DeliveryRequest $request): DeliveryRequest => $request->linkLegsToParent());
