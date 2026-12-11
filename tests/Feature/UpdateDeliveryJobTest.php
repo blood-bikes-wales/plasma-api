@@ -433,6 +433,54 @@ class UpdateDeliveryJobTest extends TestCase
             ->assertJsonValidationErrors(['collection.collectionRecord']);
     }
 
+    public function test_milk_collection_record_edit_requires_and_updates_tag_number(): void
+    {
+        $job = DeliveryJob::factory()->milk()->collected()->create([
+            'contents_confirmed' => true,
+            'receipt_number' => 'RCP-MILK',
+            'collected_at' => '2026-11-28 09:00:00',
+        ]);
+        $job->request?->milkDetail?->update(['tag_number' => 'TAG-OLD']);
+
+        $this->signInAs('Controller');
+        $this->withToken('valid-token')
+            ->patchJson("/api/jobs/{$job->id}", [
+                'revision' => $this->revision($job->id),
+                'correctionReason' => 'Wrong tag on the sheet',
+                'collection' => [
+                    'collectionRecord' => [
+                        'contentsConfirmed' => true,
+                        'receiptNumber' => 'RCP-MILK',
+                        'collectedAt' => '2026-11-28T09:00:00Z',
+                    ],
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['collection.collectionRecord.tagNumber']);
+
+        $this->withToken('valid-token')
+            ->patchJson("/api/jobs/{$job->id}", [
+                'revision' => $this->revision($job->id),
+                'correctionReason' => 'Wrong tag on the sheet',
+                'collection' => [
+                    'collectionRecord' => [
+                        'contentsConfirmed' => true,
+                        'receiptNumber' => 'RCP-MILK',
+                        'collectedAt' => '2026-11-28T09:00:00Z',
+                        'tagNumber' => 'TAG-NEW',
+                    ],
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('tagNumber', 'TAG-NEW')
+            ->assertJsonPath('collectionRecord.tagNumber', 'TAG-NEW');
+
+        $this->assertDatabaseHas('milk_job_details', [
+            'delivery_request_id' => $job->request_id,
+            'tag_number' => 'TAG-NEW',
+        ]);
+    }
+
     public function test_stale_revision_and_concurrent_lifecycle_conflict(): void
     {
         $job = DeliveryJob::factory()->create();

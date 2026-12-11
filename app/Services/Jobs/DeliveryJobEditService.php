@@ -39,6 +39,7 @@ final class DeliveryJobEditService
         'collectionRecord.contentsConfirmed',
         'collectionRecord.receiptNumber',
         'collectionRecord.collectedAt',
+        'collectionRecord.tagNumber',
         'deliveryRecord.recipient',
         'deliveryRecord.noRecipient',
         'deliveryRecord.deliveredAt',
@@ -76,6 +77,7 @@ final class DeliveryJobEditService
                 'updatedAt' => $this->iso($request->updated_at),
                 'sender' => $this->partySnapshot($request->senderParty),
                 'milkLitres' => $request->milkDetail?->milk_litres,
+                'tagNumber' => $request->milkDetail?->tag_number,
                 'mother' => $this->partySnapshot($request->milkDetail?->motherParty),
                 'serviceAreas' => $request->serviceAreas->pluck('code')->sort()->values()->all(),
             ],
@@ -613,7 +615,7 @@ final class DeliveryJobEditService
             return;
         }
 
-        $this->applyCollectionRecord($leg, $stop['collectionRecord'], $changes);
+        $this->applyCollectionRecord($request, $leg, $stop['collectionRecord'], $changes);
     }
 
     /**
@@ -666,8 +668,12 @@ final class DeliveryJobEditService
      * @param  array<string, mixed>  $record
      * @param  list<array{field: string, previous: mixed, next: mixed}>  $changes
      */
-    private function applyCollectionRecord(DeliveryLeg $leg, mixed $record, array &$changes): void
-    {
+    private function applyCollectionRecord(
+        DeliveryRequest $request,
+        DeliveryLeg $leg,
+        mixed $record,
+        array &$changes,
+    ): void {
         if ($leg->collected_at === null) {
             throw ValidationException::withMessages([
                 'collection.collectionRecord' => ['This job has no collection record to correct.'],
@@ -698,6 +704,44 @@ final class DeliveryJobEditService
         $leg->contents_confirmed = $confirmed;
         $leg->receipt_number = $receipt;
         $leg->collected_at = $collectedAt;
+
+        $this->applyMilkTagNumberCorrection($request, $record, $changes);
+    }
+
+    /**
+     * @param  array<string, mixed>  $record
+     * @param  list<array{field: string, previous: mixed, next: mixed}>  $changes
+     */
+    private function applyMilkTagNumberCorrection(
+        DeliveryRequest $request,
+        array $record,
+        array &$changes,
+    ): void {
+        if ($request->job_type !== JobType::Milk) {
+            return;
+        }
+
+        if (! array_key_exists('tagNumber', $record)) {
+            return;
+        }
+
+        $milk = $request->milkDetail;
+        if ($milk === null) {
+            throw ValidationException::withMessages([
+                'collection.collectionRecord.tagNumber' => ['Enter the milk tracker tag number.'],
+            ]);
+        }
+
+        $tag = trim((string) $record['tagNumber']);
+        if ($tag === '') {
+            throw ValidationException::withMessages([
+                'collection.collectionRecord.tagNumber' => ['Enter the milk tracker tag number.'],
+            ]);
+        }
+
+        $this->recordChange($changes, 'collectionRecord.tagNumber', $milk->tag_number, $tag);
+        $milk->tag_number = $tag;
+        $milk->save();
     }
 
     /**

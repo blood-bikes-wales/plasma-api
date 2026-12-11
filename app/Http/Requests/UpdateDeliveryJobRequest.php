@@ -120,6 +120,8 @@ class UpdateDeliveryJobRequest extends FormRequest
             'jobDetails.milkLitres.prohibited' => 'Litres can only be recorded for milk jobs.',
             'jobDetails.isBereavement.declined' => 'Bereavement can only be recorded for milk jobs.',
             'jobDetails.mother.prohibited' => "A mother's contact can only be recorded for milk jobs.",
+            'collection.collectionRecord.tagNumber.required' => 'Enter the milk tracker tag number.',
+            'collection.collectionRecord.tagNumber.prohibited' => 'Tag number can only be recorded for milk jobs.',
         ];
     }
 
@@ -249,11 +251,22 @@ class UpdateDeliveryJobRequest extends FormRequest
             return [];
         }
 
+        $job = $this->resolvedJob();
+        $request = $job instanceof DeliveryRequest ? $job : $job->request;
+        $isMilk = $this->effectiveJobType($request) === JobType::Milk->value;
+
         return [
             'collection.collectionRecord' => ['required', 'array'],
             'collection.collectionRecord.contentsConfirmed' => ['required', 'boolean'],
             'collection.collectionRecord.receiptNumber' => ['required', 'string', 'max:255'],
             'collection.collectionRecord.collectedAt' => ['nullable', 'date'],
+            'collection.collectionRecord.tagNumber' => [
+                Rule::requiredIf($isMilk),
+                Rule::prohibitedIf(! $isMilk),
+                'nullable',
+                'string',
+                'max:255',
+            ],
         ];
     }
 
@@ -429,6 +442,7 @@ class UpdateDeliveryJobRequest extends FormRequest
                 'collectedAt' => $this->normaliseEstimate(
                     $record['collectedAt'] ?? $record['collected_at'] ?? null,
                 ),
+                'tagNumber' => $record['tagNumber'] ?? $record['tag_number'] ?? null,
             ];
         }
 

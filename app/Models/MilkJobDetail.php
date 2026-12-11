@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'delivery_request_id',
     'milk_litres',
     'mother_party_id',
+    'tag_number',
 ])]
 class MilkJobDetail extends Model
 {

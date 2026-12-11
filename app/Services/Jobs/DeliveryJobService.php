@@ -384,6 +384,8 @@ final class DeliveryJobService
                 'collected_at' => $this->parseTimestamp($payload['collectedAt'] ?? null) ?? now(),
             ])->save();
 
+            $this->persistMilkTagNumber($locked, $payload);
+
             $updated = $this->loadLeg($locked->refresh());
             $this->syncRelayParentFromLeg($updated);
 
@@ -394,6 +396,36 @@ final class DeliveryJobService
 
             return $updated;
         });
+    }
+
+    /**
+     * Milk tracker tag is one value per request; set/overwrite on collect.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function persistMilkTagNumber(DeliveryLeg $leg, array $payload): void
+    {
+        if (! array_key_exists('tagNumber', $payload)) {
+            return;
+        }
+
+        $request = $leg->request;
+        if ($request === null || $request->job_type !== JobType::Milk) {
+            return;
+        }
+
+        $milk = $request->milkDetail;
+        if ($milk === null) {
+            return;
+        }
+
+        $tag = trim((string) $payload['tagNumber']);
+        if ($tag === '') {
+            return;
+        }
+
+        $milk->tag_number = $tag;
+        $milk->save();
     }
 
     /**

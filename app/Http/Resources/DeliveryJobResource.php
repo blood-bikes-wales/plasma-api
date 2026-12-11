@@ -56,6 +56,7 @@ class DeliveryJobResource extends JsonResource
             'status' => $job->status->value,
             'jobType' => $job->job_type->value,
             'milkLitres' => $job->milkDetail?->milk_litres,
+            'tagNumber' => $job->milkDetail?->tag_number,
             'isBereavement' => $job->is_bereavement,
             'isRelay' => $isRelay,
             'parentJobId' => null,
@@ -124,6 +125,7 @@ class DeliveryJobResource extends JsonResource
             'status' => $leg->status->value,
             'jobType' => $deliveryRequest?->job_type->value,
             'milkLitres' => $deliveryRequest?->milkDetail?->milk_litres,
+            'tagNumber' => $deliveryRequest?->milkDetail?->tag_number,
             'isBereavement' => (bool) ($deliveryRequest?->is_bereavement ?? false),
             'isRelay' => false,
             'parentJobId' => $leg->apiParentJobId(),
@@ -166,6 +168,9 @@ class DeliveryJobResource extends JsonResource
                 'contentsConfirmed' => $leg->contents_confirmed,
                 'receiptNumber' => $leg->receipt_number,
                 'collectedAt' => $leg->collected_at?->toIso8601String(),
+                ...($deliveryRequest?->job_type === JobType::Milk
+                    ? ['tagNumber' => $deliveryRequest->milkDetail?->tag_number]
+                    : []),
             ],
             'deliveryRecord' => $leg->delivered_at === null ? null : [
                 'recipient' => $leg->no_recipient ? null : $leg->recipient,
