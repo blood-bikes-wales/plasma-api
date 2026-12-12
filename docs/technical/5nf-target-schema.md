@@ -146,6 +146,7 @@ Predicate: *milk-specific attributes of a request*.
 | `delivery_request_id` | uuid PK/FK → `delivery_requests` | NO |
 | `milk_litres` | numeric(5,2) | NO |
 | `mother_party_id` | uuid FK → `parties` | NO |
+| `tag_number` | string | YES (set at collect; one per request) |
 
 Constraints (committed):
 

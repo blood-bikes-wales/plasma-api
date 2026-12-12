@@ -156,6 +156,68 @@ class JobLifecycleTest extends TestCase
         $this->assertTrue(Schema::hasColumn('delivery_legs', 'receipt_number'));
     }
 
+    public function test_milk_collect_requires_and_persists_tag_number(): void
+    {
+        $job = DeliveryJob::factory()->milk()->allocated()->create();
+
+        $this->fakeDirectory($this->volunteer('Controller'));
+        $this->mockVerifiedClaims();
+
+        $this->withToken('valid-token')
+            ->postJson("/api/jobs/{$job->id}/actions/collect", [
+                'contentsConfirmed' => true,
+                'receiptNumber' => 'RCP-MILK-1',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['tagNumber']);
+
+        $this->withToken('valid-token')
+            ->postJson("/api/jobs/{$job->id}/actions/collect", [
+                'contentsConfirmed' => true,
+                'receiptNumber' => 'RCP-MILK-1',
+                'tagNumber' => 'TAG-7788',
+            ])
+            ->assertOk()
+            ->assertJsonPath('status', JobStatus::Collected->value)
+            ->assertJsonPath('tagNumber', 'TAG-7788')
+            ->assertJsonPath('collectionRecord.receiptNumber', 'RCP-MILK-1')
+            ->assertJsonPath('collectionRecord.tagNumber', 'TAG-7788')
+            ->assertJsonMissingPath('collectionRecord.suitablySealed')
+            ->assertJsonMissingPath('collectionRecord.sealNumber');
+
+        $this->assertDatabaseHas('milk_job_details', [
+            'delivery_request_id' => $job->request_id,
+            'tag_number' => 'TAG-7788',
+        ]);
+    }
+
+    public function test_standard_collect_rejects_tag_number(): void
+    {
+        $job = DeliveryJob::factory()->allocated()->create();
+
+        $this->fakeDirectory($this->volunteer('Controller'));
+        $this->mockVerifiedClaims();
+
+        $this->withToken('valid-token')
+            ->postJson("/api/jobs/{$job->id}/actions/collect", [
+                'contentsConfirmed' => true,
+                'receiptNumber' => 'RCP-STD-1',
+                'tagNumber' => 'SHOULD-NOT',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['tagNumber']);
+
+        $this->withToken('valid-token')
+            ->postJson("/api/jobs/{$job->id}/actions/collect", [
+                'contentsConfirmed' => true,
+                'receiptNumber' => 'RCP-STD-1',
+            ])
+            ->assertOk()
+            ->assertJsonPath('collectionRecord.receiptNumber', 'RCP-STD-1')
+            ->assertJsonMissingPath('collectionRecord.tagNumber')
+            ->assertJsonPath('tagNumber', null);
+    }
+
     public function test_invalid_transitions_are_rejected_with_allowed_actions(): void
     {
         $job = DeliveryJob::factory()->collected()->create();
