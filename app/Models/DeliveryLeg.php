@@ -262,9 +262,11 @@ class DeliveryLeg extends Model
         return $this->request?->job_type;
     }
 
-    public function getMilkLitresAttribute(): ?float
+    public function getMilkMillilitresAttribute(): ?int
     {
-        return $this->request?->milkDetail?->milk_litres;
+        $millilitres = $this->request?->milkDetail?->milk_millilitres;
+
+        return $millilitres === null ? null : (int) $millilitres;
     }
 
     public function getIsBereavementAttribute(): bool

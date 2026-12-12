@@ -188,7 +188,7 @@ class UpdateDeliveryJobTest extends TestCase
 
     public function test_milk_and_standard_validation_and_historical_preservation(): void
     {
-        $milk = DeliveryJob::factory()->milk(2.5)->create([
+        $milk = DeliveryJob::factory()->milk(2500)->create([
             'scheduled_collection_at' => '2026-11-20 09:00:00',
         ]);
         $standard = DeliveryJob::factory()->create();
@@ -210,7 +210,7 @@ class UpdateDeliveryJobTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('scheduledCollectionAt', '2026-11-20T09:00:00+00:00')
-            ->assertJsonPath('milkLitres', 2.5)
+            ->assertJsonPath('milkMillilitres', 2500)
             ->assertJsonPath('mother.name', 'Megan Evans');
 
         $this->withToken('valid-token')
@@ -227,7 +227,7 @@ class UpdateDeliveryJobTest extends TestCase
             ->patchJson("/api/jobs/{$standard->id}", [
                 'revision' => $this->revision($standard->id),
                 'jobDetails' => [
-                    'milkLitres' => 1.5,
+                    'milkMillilitres' => 1500,
                     'isBereavement' => true,
                 ],
             ])
@@ -238,7 +238,7 @@ class UpdateDeliveryJobTest extends TestCase
                 'revision' => $this->revision($standard->id),
                 'jobDetails' => [
                     'jobType' => 'milk',
-                    'milkLitres' => 1.25,
+                    'milkMillilitres' => 1250,
                     'isBereavement' => true,
                     'mother' => [
                         'name' => 'New Mother',
@@ -248,7 +248,7 @@ class UpdateDeliveryJobTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('jobType', 'milk')
-            ->assertJsonPath('milkLitres', 1.25)
+            ->assertJsonPath('milkMillilitres', 1250)
             ->assertJsonPath('isBereavement', true)
             ->assertJsonPath('mother.name', 'New Mother');
     }
@@ -536,7 +536,7 @@ class UpdateDeliveryJobTest extends TestCase
                 ->patchJson("/api/jobs/{$job->id}", [
                     'revision' => $revision,
                     'jobDetails' => [
-                        'milkLitres' => 3.0,
+                        'milkMillilitres' => 3000,
                     ],
                 ]);
             $this->fail('Expected the forced audit failure.');
@@ -544,7 +544,7 @@ class UpdateDeliveryJobTest extends TestCase
             $this->assertSame('audit failed', $e->getMessage());
         }
 
-        $this->assertSame(2.5, $job->fresh()->request->milkDetail->milk_litres);
+        $this->assertSame(2500, $job->fresh()->request->milkDetail->milk_millilitres);
         $this->assertSame(0, DeliveryJobEdit::query()->count());
     }
 

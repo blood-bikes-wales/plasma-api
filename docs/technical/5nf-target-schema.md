@@ -112,7 +112,7 @@ Same shape as today’s pivot; FK target becomes `delivery_requests.id` instead 
 | `reference` | Request: base ref. Leg: base or `-Ln` |
 | `status` | Both: request = aggregate/overall; leg = hop lifecycle |
 | `sender_name` / `sender_phone` / `sender_organisation` | `parties` via `sender_party_id` |
-| `mother_*` / `milk_litres` | `milk_job_details` (+ mother `parties`) |
+| `mother_*` / `milk_millilitres` | `milk_job_details` (+ mother `parties`) |
 | `job_type` / `is_bereavement` | `delivery_requests` |
 | `contents` | `content_label_snapshot` (+ optional `content_type_id`) |
 | `scheduled_collection_at` / `created_by_user_id` | `delivery_requests` |
@@ -144,7 +144,7 @@ Predicate: *milk-specific attributes of a request*.
 | Column | Type | Null |
 |--------|------|------|
 | `delivery_request_id` | uuid PK/FK → `delivery_requests` | NO |
-| `milk_litres` | numeric(5,2) | NO |
+| `milk_millilitres` | unsigned integer | NO |
 | `mother_party_id` | uuid FK → `parties` | NO |
 | `tag_number` | string | YES (set at collect; one per request) |
 
@@ -152,7 +152,7 @@ Constraints (committed):
 
 1. Keep `delivery_requests.job_type` for filtering.
 2. Enforce: `job_type = 'milk'` **iff** a `milk_job_details` row exists (DB trigger or deferred check).
-3. Forbid `milk_litres` / mother fields on non-milk requests by absence of the subtype table (no nullable milk columns on the request row).
+3. Forbid `milk_millilitres` / mother fields on non-milk requests by absence of the subtype table (no nullable milk columns on the request row).
 
 ## 3. Contents catalog + snapshot
 
@@ -208,7 +208,7 @@ Clients (Plasma Controller) must not need to know about the split. Presenters ke
 |------------|------------|
 | `id`, `reference`, `status`, leg lifecycle blocks | `delivery_legs` (the row being shown) |
 | `jobType`, `isBereavement`, `scheduledCollectionAt`, `contents` | `delivery_requests` (+ snapshot) |
-| `milkLitres`, `mother` | `milk_job_details` + mother `parties` |
+| `milkMillilitres`, `mother` | `milk_job_details` + mother `parties` |
 | `sender` | sender `parties` |
 | `isRelay` | `request.legs_count > 1` |
 | `parentJobId` | For a leg in a multi-leg request: expose request id **or** keep compatibility by exposing the first/header id the SPA already treats as parent — prefer mapping `parentJobId` → `request_id` when `legs_count > 1` and this is not a synthetic “list as request” row |

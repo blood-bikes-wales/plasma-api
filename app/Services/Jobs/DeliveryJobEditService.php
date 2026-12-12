@@ -76,7 +76,7 @@ final class DeliveryJobEditService
                 'scheduledCollectionAt' => $this->iso($request->scheduled_collection_at),
                 'updatedAt' => $this->iso($request->updated_at),
                 'sender' => $this->partySnapshot($request->senderParty),
-                'milkLitres' => $request->milkDetail?->milk_litres,
+                'milkMillilitres' => $request->milkDetail?->milk_millilitres,
                 'tagNumber' => $request->milkDetail?->tag_number,
                 'mother' => $this->partySnapshot($request->milkDetail?->motherParty),
                 'serviceAreas' => $request->serviceAreas->pluck('code')->sort()->values()->all(),
@@ -282,7 +282,7 @@ final class DeliveryJobEditService
             $this->applyScheduledCollection($request, $details['scheduledCollectionAt'], $changes);
         }
 
-        if (array_key_exists('milkLitres', $details) || array_key_exists('mother', $details) || array_key_exists('jobType', $details)) {
+        if (array_key_exists('milkMillilitres', $details) || array_key_exists('mother', $details) || array_key_exists('jobType', $details)) {
             $this->applyMilkFields($request, $details, $changes);
         }
     }
@@ -417,13 +417,13 @@ final class DeliveryJobEditService
         }
 
         $milk = $request->milkDetail;
-        $litres = array_key_exists('milkLitres', $details)
-            ? $details['milkLitres']
-            : $milk?->milk_litres;
+        $millilitres = array_key_exists('milkMillilitres', $details)
+            ? $details['milkMillilitres']
+            : $milk?->milk_millilitres;
 
-        if ($litres === null) {
+        if ($millilitres === null) {
             throw ValidationException::withMessages([
-                'jobDetails.milkLitres' => ['Enter how many litres of milk are being moved.'],
+                'jobDetails.milkMillilitres' => ['Enter how much milk is being moved.'],
             ]);
         }
 
@@ -446,8 +446,8 @@ final class DeliveryJobEditService
             ]);
         }
 
-        $nextLitres = (float) $litres;
-        $this->recordChange($changes, 'milkLitres', $milk?->milk_litres, $nextLitres);
+        $nextMillilitres = (int) $millilitres;
+        $this->recordChange($changes, 'milkMillilitres', $milk?->milk_millilitres, $nextMillilitres);
         $this->recordChange($changes, 'mother.name', $existingMother?->name, $motherName);
         $this->recordChange($changes, 'mother.phone', $existingMother?->phone, $motherPhone);
         $this->recordChange($changes, 'mother.secondaryPhone', $existingMother?->phone_secondary, $motherSecondary);
@@ -456,10 +456,10 @@ final class DeliveryJobEditService
             || $existingMother->name !== $motherName
             || $existingMother->phone !== $motherPhone
             || $existingMother->phone_secondary !== $motherSecondary;
-        $litresChanged = $milk === null
-            || abs((float) $milk->milk_litres - $nextLitres) >= 0.00001;
+        $quantityChanged = $milk === null
+            || (int) $milk->milk_millilitres !== $nextMillilitres;
 
-        if (! $motherChanged && ! $litresChanged) {
+        if (! $motherChanged && ! $quantityChanged) {
             return;
         }
 
@@ -475,7 +475,7 @@ final class DeliveryJobEditService
         if ($milk === null) {
             $milk = MilkJobDetail::query()->create([
                 'delivery_request_id' => $request->id,
-                'milk_litres' => $nextLitres,
+                'milk_millilitres' => $nextMillilitres,
                 'mother_party_id' => $motherParty->id,
             ]);
             $request->setRelation('milkDetail', $milk->setRelation('motherParty', $motherParty));
@@ -483,7 +483,7 @@ final class DeliveryJobEditService
             return;
         }
 
-        $milk->milk_litres = $nextLitres;
+        $milk->milk_millilitres = $nextMillilitres;
         $milk->mother_party_id = $motherParty->id;
         $milk->save();
         $milk->setRelation('motherParty', $motherParty);
@@ -500,7 +500,7 @@ final class DeliveryJobEditService
             return;
         }
 
-        $this->recordChange($changes, 'milkLitres', $milk->milk_litres, null);
+        $this->recordChange($changes, 'milkMillilitres', $milk->milk_millilitres, null);
         $this->recordChange($changes, 'mother.name', $milk->motherParty?->name, null);
         $this->recordChange($changes, 'mother.phone', $milk->motherParty?->phone, null);
         $this->recordChange($changes, 'mother.secondaryPhone', $milk->motherParty?->phone_secondary, null);
@@ -893,7 +893,7 @@ final class DeliveryJobEditService
 
         if ($request->milkDetail === null) {
             throw ValidationException::withMessages([
-                'jobDetails.milkLitres' => ['Enter how many litres of milk are being moved.'],
+                'jobDetails.milkMillilitres' => ['Enter how much milk is being moved.'],
             ]);
         }
 

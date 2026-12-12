@@ -117,7 +117,7 @@ class UpdateDeliveryJobRequest extends FormRequest
         return [
             'revision.required' => 'Send the job revision from the last load.',
             'contents.exists' => 'Choose the contents from the list.',
-            'jobDetails.milkLitres.prohibited' => 'Litres can only be recorded for milk jobs.',
+            'jobDetails.milkMillilitres.prohibited' => 'Milk quantity can only be recorded for milk jobs.',
             'jobDetails.isBereavement.declined' => 'Bereavement can only be recorded for milk jobs.',
             'jobDetails.mother.prohibited' => "A mother's contact can only be recorded for milk jobs.",
             'collection.collectionRecord.tagNumber.required' => 'Enter the milk tracker tag number.',
@@ -139,14 +139,13 @@ class UpdateDeliveryJobRequest extends FormRequest
             $rules['jobDetails.jobType'] = ['required', Rule::enum(JobType::class)];
         }
 
-        if ($has('milkLitres')) {
-            $rules['jobDetails.milkLitres'] = [
+        if ($has('milkMillilitres')) {
+            $rules['jobDetails.milkMillilitres'] = [
                 Rule::prohibitedIf($effectiveType === JobType::Standard->value),
                 'nullable',
-                'numeric',
+                'integer',
                 'gt:0',
-                'max:'.JobType::MAX_MILK_LITRES,
-                'decimal:0,2',
+                'max:'.JobType::MAX_MILK_MILLILITRES,
             ];
         }
 

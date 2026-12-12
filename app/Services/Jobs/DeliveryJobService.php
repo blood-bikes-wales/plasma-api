@@ -115,7 +115,7 @@ final class DeliveryJobService
 
                 MilkJobDetail::query()->create([
                     'delivery_request_id' => $request->id,
-                    'milk_litres' => $payload['milkLitres'],
+                    'milk_millilitres' => $payload['milkMillilitres'],
                     'mother_party_id' => $motherParty->id,
                 ]);
             }

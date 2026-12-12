@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
     'delivery_request_id',
-    'milk_litres',
+    'milk_millilitres',
     'mother_party_id',
     'tag_number',
 ])]
@@ -28,7 +28,7 @@ class MilkJobDetail extends Model
     protected function casts(): array
     {
         return [
-            'milk_litres' => 'float',
+            'milk_millilitres' => 'integer',
         ];
     }
 

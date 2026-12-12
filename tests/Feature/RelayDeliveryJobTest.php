@@ -132,7 +132,7 @@ class RelayDeliveryJobTest extends TestCase
 
     public function test_relay_legs_inherit_the_job_type_and_litres_of_a_milk_job(): void
     {
-        $job = DeliveryJob::factory()->milk(2.5)->create(['reference' => 'JB-0205']);
+        $job = DeliveryJob::factory()->milk(2500)->create(['reference' => 'JB-0205']);
 
         $this->fakeDirectory($this->volunteer('Controller'));
         $this->mockVerifiedClaims();
@@ -151,12 +151,12 @@ class RelayDeliveryJobTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('jobType', 'milk')
-            ->assertJsonPath('milkLitres', 2.5)
+            ->assertJsonPath('milkMillilitres', 2500)
             ->assertJsonCount(2, 'legs')
             ->assertJsonPath('legs.0.jobType', 'milk')
-            ->assertJsonPath('legs.0.milkLitres', 2.5)
+            ->assertJsonPath('legs.0.milkMillilitres', 2500)
             ->assertJsonPath('legs.1.jobType', 'milk')
-            ->assertJsonPath('legs.1.milkLitres', 2.5);
+            ->assertJsonPath('legs.1.milkMillilitres', 2500);
 
         $this->assertSame(2, DeliveryJob::query()->where('request_id', $job->id)->count());
         $this->assertDatabaseHas('delivery_requests', [
@@ -165,13 +165,13 @@ class RelayDeliveryJobTest extends TestCase
         ]);
         $this->assertDatabaseHas('milk_job_details', [
             'delivery_request_id' => $job->id,
-            'milk_litres' => 2.5,
+            'milk_millilitres' => 2500,
         ]);
     }
 
     public function test_relay_legs_inherit_the_mothers_contact_of_a_milk_job(): void
     {
-        $job = DeliveryJob::factory()->milk(2.5)->create(['reference' => 'JB-0207']);
+        $job = DeliveryJob::factory()->milk(2500)->create(['reference' => 'JB-0207']);
 
         $this->fakeDirectory($this->volunteer('Controller'));
         $this->mockVerifiedClaims();
@@ -259,10 +259,10 @@ class RelayDeliveryJobTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('legs.0.jobType', 'standard')
-            ->assertJsonPath('legs.0.milkLitres', null)
+            ->assertJsonPath('legs.0.milkMillilitres', null)
             ->assertJsonPath('legs.0.mother', null)
             ->assertJsonPath('legs.1.jobType', 'standard')
-            ->assertJsonPath('legs.1.milkLitres', null)
+            ->assertJsonPath('legs.1.milkMillilitres', null)
             ->assertJsonPath('legs.1.mother', null)
             ->assertJsonPath('legs.0.isBereavement', false)
             ->assertJsonPath('legs.1.isBereavement', false);

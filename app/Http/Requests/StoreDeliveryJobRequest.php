@@ -50,14 +50,13 @@ class StoreDeliveryJobRequest extends FormRequest
 
         return [
             'jobType' => ['required', Rule::enum(JobType::class)],
-            'milkLitres' => [
+            'milkMillilitres' => [
                 Rule::requiredIf($jobType === JobType::Milk->value),
                 Rule::prohibitedIf($jobType === JobType::Standard->value),
                 'nullable',
-                'numeric',
+                'integer',
                 'gt:0',
-                'max:'.JobType::MAX_MILK_LITRES,
-                'decimal:0,2',
+                'max:'.JobType::MAX_MILK_MILLILITRES,
             ],
             // Only a milk job can be a bereavement; on any other type the flag may only be false.
             'isBereavement' => $jobType === JobType::Milk->value
@@ -118,11 +117,11 @@ class StoreDeliveryJobRequest extends FormRequest
         return [
             'contents.required' => 'Choose the contents.',
             'contents.exists' => 'Choose the contents from the list.',
-            'milkLitres.required' => 'Enter how many litres of milk are being collected.',
-            'milkLitres.prohibited' => 'Litres can only be recorded for milk jobs.',
-            'milkLitres.gt' => 'Litres must be greater than 0.',
-            'milkLitres.max' => 'Litres must not be more than '.JobType::MAX_MILK_LITRES.'.',
-            'milkLitres.decimal' => 'Litres can have at most 2 decimal places.',
+            'milkMillilitres.required' => 'Enter how much milk is being collected.',
+            'milkMillilitres.prohibited' => 'Milk quantity can only be recorded for milk jobs.',
+            'milkMillilitres.integer' => 'Milk quantity must be a whole number of millilitres.',
+            'milkMillilitres.gt' => 'Milk quantity must be greater than 0.',
+            'milkMillilitres.max' => 'Milk quantity must not be more than '.JobType::MAX_MILK_MILLILITRES.' ml.',
             'isBereavement.declined' => 'Bereavement can only be recorded for milk jobs.',
             'mother.prohibited' => "A mother's contact can only be recorded for milk jobs.",
             'scheduledCollectionAt.date' => 'Enter a valid collection date and time.',
