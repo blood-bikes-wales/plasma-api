@@ -58,11 +58,11 @@ class DeliveryRequestFactory extends Factory
         });
     }
 
-    public function milk(float $litres = 2.5): static
+    public function milk(int $millilitres = 2500): static
     {
         return $this->state([
             'job_type' => JobType::Milk,
-        ])->afterCreating(function (DeliveryRequest $request) use ($litres): void {
+        ])->afterCreating(function (DeliveryRequest $request) use ($millilitres): void {
             if ($request->milkDetail !== null) {
                 return;
             }
@@ -75,7 +75,7 @@ class DeliveryRequestFactory extends Factory
 
             MilkJobDetail::query()->create([
                 'delivery_request_id' => $request->id,
-                'milk_litres' => $litres,
+                'milk_millilitres' => $millilitres,
                 'mother_party_id' => $mother->id,
             ]);
         });

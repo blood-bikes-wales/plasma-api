@@ -180,7 +180,7 @@ class DeliveryJobFactory extends Factory
 
             MilkJobDetail::query()->create([
                 'delivery_request_id' => $request->id,
-                'milk_litres' => $merged['milk_litres'] ?? 2.5,
+                'milk_millilitres' => $merged['milk_millilitres'] ?? 2500,
                 'mother_party_id' => $mother->id,
             ]);
         }
@@ -336,11 +336,11 @@ class DeliveryJobFactory extends Factory
         return (string) $value;
     }
 
-    public function milk(float $litres = 2.5): static
+    public function milk(int $millilitres = 2500): static
     {
         return $this->state([
             'job_type' => JobType::Milk,
-            'milk_litres' => $litres,
+            'milk_millilitres' => $millilitres,
             'mother_name' => 'Megan Evans',
             'mother_phone' => '07700 900101',
             'mother_phone_secondary' => '029 2018 0000',

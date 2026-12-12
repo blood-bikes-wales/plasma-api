@@ -4,7 +4,7 @@ namespace App\Enums;
 
 /**
  * What kind of job a controller is dispatching. Standard is the default courier job;
- * Milk is a breast milk run, which also records how many litres are being moved.
+ * Milk is a breast milk run, which also records how much milk is being moved (millilitres).
  */
 enum JobType: string
 {
@@ -12,7 +12,7 @@ enum JobType: string
     case Milk = 'milk';
 
     /**
-     * Upper limit for milk_litres on a single job. To confirm with controllers.
+     * Upper limit for milk_millilitres on a single job (100 L).
      */
-    public const MAX_MILK_LITRES = 100;
+    public const MAX_MILK_MILLILITRES = 100_000;
 }

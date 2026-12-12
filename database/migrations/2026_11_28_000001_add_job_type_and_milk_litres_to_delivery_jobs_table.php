@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::table('delivery_jobs', function (Blueprint $table) {
             $table->string('job_type')->default('standard');
-            $table->decimal('milk_litres', 5, 2)->nullable();
+            $table->unsignedInteger('milk_millilitres')->nullable();
         });
     }
 
@@ -23,7 +23,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('delivery_jobs', function (Blueprint $table) {
-            $table->dropColumn(['job_type', 'milk_litres']);
+            $table->dropColumn(['job_type', 'milk_millilitres']);
         });
     }
 };

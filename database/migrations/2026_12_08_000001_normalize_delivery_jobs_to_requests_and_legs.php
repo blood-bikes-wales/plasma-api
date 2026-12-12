@@ -44,7 +44,7 @@ return new class extends Migration
                 ->primary()
                 ->constrained('delivery_requests')
                 ->cascadeOnDelete();
-            $table->decimal('milk_litres', 5, 2);
+            $table->unsignedInteger('milk_millilitres');
             $table->foreignUuid('mother_party_id')->constrained('parties')->restrictOnDelete();
         });
 
@@ -109,7 +109,7 @@ return new class extends Migration
             $table->string('reference')->unique();
             $table->string('status');
             $table->string('job_type')->default('standard');
-            $table->decimal('milk_litres', 5, 2)->nullable();
+            $table->unsignedInteger('milk_millilitres')->nullable();
             $table->boolean('is_bereavement')->default(false);
             $table->string('sender_name');
             $table->string('sender_phone');
@@ -239,7 +239,7 @@ return new class extends Migration
 
                 DB::table('milk_job_details')->insert([
                     'delivery_request_id' => $job->id,
-                    'milk_litres' => $job->milk_litres ?? 0,
+                    'milk_millilitres' => $job->milk_millilitres ?? 0,
                     'mother_party_id' => $motherPartyId,
                 ]);
             }
@@ -348,7 +348,7 @@ return new class extends Migration
                     'reference' => $request->reference,
                     'status' => $request->status,
                     'job_type' => $request->job_type,
-                    'milk_litres' => $milk?->milk_litres,
+                    'milk_millilitres' => $milk?->milk_millilitres,
                     'is_bereavement' => $request->is_bereavement,
                     'sender_name' => $sender?->name ?? '',
                     'sender_phone' => $sender?->phone ?? '',
@@ -408,7 +408,7 @@ return new class extends Migration
             'reference' => $isRelay ? $leg->reference : $request->reference,
             'status' => $isRelay ? $leg->status : $request->status,
             'job_type' => $request->job_type,
-            'milk_litres' => $milk?->milk_litres,
+            'milk_millilitres' => $milk?->milk_millilitres,
             'is_bereavement' => $request->is_bereavement,
             'sender_name' => $sender?->name ?? '',
             'sender_phone' => $sender?->phone ?? '',

@@ -187,7 +187,7 @@ class CreateDeliveryJobTest extends TestCase
             ->postJson('/api/jobs', $this->validPayload())
             ->assertCreated()
             ->assertJsonPath('jobType', 'standard')
-            ->assertJsonPath('milkLitres', null);
+            ->assertJsonPath('milkMillilitres', null);
 
         $this->assertDatabaseHas('delivery_requests', [
             'reference' => 'JB-0001',
@@ -204,13 +204,13 @@ class CreateDeliveryJobTest extends TestCase
         $this->mockVerifiedClaims();
 
         $this->withToken('valid-token')
-            ->postJson('/api/jobs', [...$this->validPayload(), 'jobType' => '', 'milkLitres' => null])
+            ->postJson('/api/jobs', [...$this->validPayload(), 'jobType' => '', 'milkMillilitres' => null])
             ->assertCreated()
             ->assertJsonPath('jobType', 'standard')
-            ->assertJsonPath('milkLitres', null);
+            ->assertJsonPath('milkMillilitres', null);
     }
 
-    public function test_a_milk_job_stores_and_returns_litres(): void
+    public function test_a_milk_job_stores_and_returns_millilitres(): void
     {
         $this->fakeDirectory($this->volunteer('Controller'));
         $this->mockVerifiedClaims();
@@ -219,11 +219,11 @@ class CreateDeliveryJobTest extends TestCase
             ->postJson('/api/jobs', $this->milkPayload())
             ->assertCreated()
             ->assertJsonPath('jobType', 'milk')
-            ->assertJsonPath('milkLitres', 2.5);
+            ->assertJsonPath('milkMillilitres', 2500);
 
         $job = DeliveryJob::query()->where('reference', 'JB-0001')->firstOrFail();
         $this->assertSame(JobType::Milk, $job->job_type);
-        $this->assertSame(2.5, $job->milk_litres);
+        $this->assertSame(2500, $job->milk_millilitres);
     }
 
     public function test_an_admin_can_create_a_milk_job(): void
@@ -239,10 +239,10 @@ class CreateDeliveryJobTest extends TestCase
         $this->mockVerifiedClaims();
 
         $this->withToken('valid-token')
-            ->postJson('/api/jobs', [...$this->milkPayload(), 'milkLitres' => 4])
+            ->postJson('/api/jobs', [...$this->milkPayload(), 'milkMillilitres' => 4000])
             ->assertCreated()
             ->assertJsonPath('jobType', 'milk')
-            ->assertJsonPath('milkLitres', 4);
+            ->assertJsonPath('milkMillilitres', 4000);
     }
 
     public function test_a_rider_cannot_create_a_milk_job(): void
@@ -257,7 +257,7 @@ class CreateDeliveryJobTest extends TestCase
         $this->assertSame(0, DeliveryJob::query()->count());
     }
 
-    public function test_a_milk_job_without_litres_is_rejected(): void
+    public function test_a_milk_job_without_quantity_is_rejected(): void
     {
         $this->fakeDirectory($this->volunteer('Controller'));
         $this->mockVerifiedClaims();
@@ -265,30 +265,30 @@ class CreateDeliveryJobTest extends TestCase
         $this->withToken('valid-token')
             ->postJson('/api/jobs', [...$this->validPayload(), 'jobType' => 'milk'])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['milkLitres']);
+            ->assertJsonValidationErrors(['milkMillilitres']);
 
         $this->withToken('valid-token')
-            ->postJson('/api/jobs', [...$this->validPayload(), 'jobType' => 'milk', 'milkLitres' => ''])
+            ->postJson('/api/jobs', [...$this->validPayload(), 'jobType' => 'milk', 'milkMillilitres' => ''])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['milkLitres']);
+            ->assertJsonValidationErrors(['milkMillilitres']);
 
         $this->assertSame(0, DeliveryJob::query()->count());
     }
 
-    public function test_a_standard_job_with_litres_is_rejected(): void
+    public function test_a_standard_job_with_milk_quantity_is_rejected(): void
     {
         $this->fakeDirectory($this->volunteer('Controller'));
         $this->mockVerifiedClaims();
 
         $this->withToken('valid-token')
-            ->postJson('/api/jobs', [...$this->validPayload(), 'jobType' => 'standard', 'milkLitres' => 2.5])
+            ->postJson('/api/jobs', [...$this->validPayload(), 'jobType' => 'standard', 'milkMillilitres' => 2500])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['milkLitres']);
+            ->assertJsonValidationErrors(['milkMillilitres']);
 
         $this->withToken('valid-token')
-            ->postJson('/api/jobs', [...$this->validPayload(), 'milkLitres' => 2.5])
+            ->postJson('/api/jobs', [...$this->validPayload(), 'milkMillilitres' => 2500])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['milkLitres']);
+            ->assertJsonValidationErrors(['milkMillilitres']);
 
         $this->assertSame(0, DeliveryJob::query()->count());
     }
@@ -305,43 +305,54 @@ class CreateDeliveryJobTest extends TestCase
     }
 
     /**
-     * @param  array<string, mixed>|int|float|string  $litres
+     * @param  array<string, mixed>|int|float|string  $millilitres
      */
-    #[DataProvider('invalidMilkLitres')]
-    public function test_invalid_milk_litres_are_rejected(mixed $litres): void
+    #[DataProvider('invalidMilkMillilitres')]
+    public function test_invalid_milk_millilitres_are_rejected(mixed $millilitres): void
     {
         $this->fakeDirectory($this->volunteer('Controller'));
         $this->mockVerifiedClaims();
 
         $this->withToken('valid-token')
-            ->postJson('/api/jobs', [...$this->validPayload(), 'jobType' => 'milk', 'milkLitres' => $litres])
+            ->postJson('/api/jobs', [...$this->validPayload(), 'jobType' => 'milk', 'milkMillilitres' => $millilitres])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['milkLitres']);
+            ->assertJsonValidationErrors(['milkMillilitres']);
     }
 
     /**
      * @return array<string, array{0: mixed}>
      */
-    public static function invalidMilkLitres(): array
+    public static function invalidMilkMillilitres(): array
     {
         return [
             'zero' => [0],
             'negative' => [-1],
             'not a number' => ['lots'],
-            'over the limit' => [JobType::MAX_MILK_LITRES + 0.5],
-            'too many decimals' => [2.555],
+            'over the limit' => [JobType::MAX_MILK_MILLILITRES + 1],
+            'not an integer' => [2.5],
         ];
     }
 
-    public function test_milk_litres_at_the_upper_limit_are_accepted(): void
+    public function test_milk_millilitres_that_litres_could_not_store_are_accepted(): void
     {
         $this->fakeDirectory($this->volunteer('Controller'));
         $this->mockVerifiedClaims();
 
         $this->withToken('valid-token')
-            ->postJson('/api/jobs', [...$this->milkPayload(), 'milkLitres' => JobType::MAX_MILK_LITRES])
+            ->postJson('/api/jobs', [...$this->milkPayload(), 'milkMillilitres' => 175])
             ->assertCreated()
-            ->assertJsonPath('milkLitres', JobType::MAX_MILK_LITRES);
+            ->assertJsonPath('milkMillilitres', 175);
+    }
+
+    public function test_milk_millilitres_at_the_upper_limit_are_accepted(): void
+    {
+        $this->fakeDirectory($this->volunteer('Controller'));
+        $this->mockVerifiedClaims();
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs', [...$this->milkPayload(), 'milkMillilitres' => JobType::MAX_MILK_MILLILITRES])
+            ->assertCreated()
+            ->assertJsonPath('milkMillilitres', JobType::MAX_MILK_MILLILITRES);
     }
 
     public function test_a_milk_job_stores_and_returns_the_mothers_contact(): void
@@ -1243,7 +1254,7 @@ class CreateDeliveryJobTest extends TestCase
         return [
             ...$this->validPayload(),
             'jobType' => 'milk',
-            'milkLitres' => 2.5,
+            'milkMillilitres' => 2500,
             'mother' => [
                 'name' => 'Megan Evans',
                 'phone' => '07700 900101',
