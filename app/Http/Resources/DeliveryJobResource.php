@@ -101,6 +101,7 @@ class DeliveryJobResource extends JsonResource
                 [],
             ),
             'createdAt' => $job->created_at?->toIso8601String(),
+            'plannedRider' => null,
             'allocatedRider' => null,
             'collectionRecord' => null,
             'deliveryRecord' => null,
@@ -176,6 +177,7 @@ class DeliveryJobResource extends JsonResource
                 ? $deliveryRequest->serviceAreas->pluck('code')->values()->all()
                 : [],
             'createdAt' => $leg->created_at?->toIso8601String(),
+            'plannedRider' => $this->plannedRiderPayload($leg),
             'allocatedRider' => $leg->operational_shift_id === null ? null : [
                 'id' => (string) ($rider?->external_id),
                 'name' => $rider?->name,
@@ -202,6 +204,22 @@ class DeliveryJobResource extends JsonResource
             'waitingForLeg' => $leg->waitingForLeg(),
             'allowedActions' => $leg->allowedActionNames(),
             'revision' => app(DeliveryJobEditService::class)->revisionFor($leg),
+        ];
+    }
+
+    /**
+     * @return array{id: string, name: string}|null
+     */
+    private function plannedRiderPayload(DeliveryLeg $leg): ?array
+    {
+        $rider = $leg->plannedRider;
+        if ($rider === null) {
+            return null;
+        }
+
+        return [
+            'id' => (string) $rider->external_id,
+            'name' => $rider->name,
         ];
     }
 

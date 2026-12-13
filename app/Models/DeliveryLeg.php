@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'estimated_delivery_at',
     'planned_arrival_at',
     'operational_shift_id',
+    'planned_rider_id',
     'allocated_at',
     'contents_confirmed',
     'receipt_number',
@@ -111,6 +112,16 @@ class DeliveryLeg extends Model
     public function operationalShift(): BelongsTo
     {
         return $this->belongsTo(OperationalShift::class);
+    }
+
+    /**
+     * Directory rider named for a future job, before an active shift exists.
+     *
+     * @return BelongsTo<Rider, $this>
+     */
+    public function plannedRider(): BelongsTo
+    {
+        return $this->belongsTo(Rider::class, 'planned_rider_id');
     }
 
     /**

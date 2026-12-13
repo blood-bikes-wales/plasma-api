@@ -36,6 +36,7 @@ erDiagram
   delivery_legs }o--|| places : collection
   delivery_legs }o--|| places : delivery
   delivery_legs }o--o| operational_shifts : allocated
+  delivery_legs }o--o| riders : planned
   operational_shifts ||--o{ mileage_readings : readings
   users ||--o{ delivery_requests : created_by
   users ||--o{ operational_shifts : logged_on_off
@@ -84,7 +85,8 @@ Predicate: *one hop of a request*.
 | `estimated_collection_at` | timestamp | YES | Hop timing (not copied from siblings) |
 | `estimated_delivery_at` | timestamp | YES | |
 | `planned_arrival_at` | timestamp | YES | Rendezvous arrival on relay |
-| `operational_shift_id` | uuid FK → `operational_shifts` | YES | null on delete |
+| `operational_shift_id` | uuid FK → `operational_shifts` | YES | null on delete; the only Allocated binding |
+| `planned_rider_id` | uuid FK → `riders` | YES | Optional directory rider on a future job; stays set after the shift is bound. Constraint `delivery_legs_planned_rider_fk` |
 | `allocated_at` | timestamp | YES | |
 | `contents_confirmed` | boolean | YES | |
 | `receipt_number` | varchar | YES | |

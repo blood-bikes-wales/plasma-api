@@ -53,6 +53,12 @@ class UpdateDeliveryJobRequest extends FormRequest
             );
         }
 
+        if ($this->exists('plannedRiderId') || $this->exists('planned_rider_id')) {
+            $payload['plannedRiderId'] = $this->normalisePlannedRiderId(
+                $this->input('plannedRiderId', $this->input('planned_rider_id')),
+            );
+        }
+
         if ($payload !== []) {
             $this->merge($payload);
         }
@@ -73,6 +79,7 @@ class UpdateDeliveryJobRequest extends FormRequest
             'jobDetails' => ['sometimes', 'array'],
             'collection' => ['sometimes', 'array'],
             'delivery' => ['sometimes', 'array'],
+            'plannedRiderId' => ['sometimes', 'nullable', 'integer', 'min:1'],
         ];
 
         if ($this->exists('jobDetails')) {
@@ -103,6 +110,7 @@ class UpdateDeliveryJobRequest extends FormRequest
                 ! $this->exists('jobDetails')
                 && ! $this->exists('collection')
                 && ! $this->exists('delivery')
+                && ! $this->exists('plannedRiderId')
             ) {
                 $validator->errors()->add('job', 'Send at least one editable group.');
             }
@@ -116,6 +124,8 @@ class UpdateDeliveryJobRequest extends FormRequest
     {
         return [
             'revision.required' => 'Send the job revision from the last load.',
+            'plannedRiderId.integer' => 'Choose a rider from the directory.',
+            'plannedRiderId.min' => 'Choose a rider from the directory.',
             'contents.exists' => 'Choose the contents from the list.',
             'jobDetails.milkMillilitres.prohibited' => 'Milk quantity can only be recorded for milk jobs.',
             'jobDetails.isBereavement.declined' => 'Bereavement can only be recorded for milk jobs.',
@@ -519,6 +529,26 @@ class UpdateDeliveryJobRequest extends FormRequest
     /**
      * @return array<string, mixed>|null
      */
+    private function normalisePlannedRiderId(mixed $value): mixed
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (is_string($value)) {
+            $value = trim($value);
+            if ($value === '') {
+                return null;
+            }
+        }
+
+        if (is_numeric($value)) {
+            return (int) $value;
+        }
+
+        return $value;
+    }
+
     private function arrayOrNull(mixed $value): ?array
     {
         if (is_array($value)) {

@@ -15,6 +15,7 @@ use App\Models\Place;
 use App\Models\ServiceArea;
 use App\Models\User;
 use App\Rules\FutureMilkCollection;
+use App\Services\Riders\RiderResolver;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -46,7 +47,10 @@ final class DeliveryJobEditService
         'deliveryRecord.deliveredAt',
     ];
 
-    public function __construct(private readonly DeliveryJobService $jobs) {}
+    public function __construct(
+        private readonly DeliveryJobService $jobs,
+        private readonly RiderResolver $riders,
+    ) {}
 
     /**
      * Opaque revision covering shared request data and every leg (including lifecycle fields).
@@ -64,6 +68,7 @@ final class DeliveryJobEditService
             'serviceAreas',
             'legs.collectionPlace',
             'legs.deliveryPlace',
+            'legs.plannedRider',
         ]);
 
         $payload = [
@@ -99,6 +104,7 @@ final class DeliveryJobEditService
                     'estimatedCollectionAt' => $this->iso($leg->estimated_collection_at),
                     'estimatedDeliveryAt' => $this->iso($leg->estimated_delivery_at),
                     'operationalShiftId' => $leg->operational_shift_id,
+                    'plannedRiderId' => $leg->planned_rider_id,
                     'allocatedAt' => $this->iso($leg->allocated_at),
                     'contentsConfirmed' => $leg->contents_confirmed,
                     'receiptNumber' => $leg->receipt_number,
@@ -142,6 +148,11 @@ final class DeliveryJobEditService
             $changes = [];
             $this->applyJobDetails($lockedRequest, $payload['jobDetails'] ?? null, $changes);
             $this->applyStops($lockedRequest, $targetLeg, $payload, $changes);
+            if (array_key_exists('plannedRiderId', $payload)) {
+                $this->applyPlannedRider($lockedRequest, $targetLeg, $payload['plannedRiderId'], $changes);
+            }
+            $this->bindTodaysPlannedShift($lockedRequest);
+            $this->assertPlannedRiderStillFuture($lockedRequest);
             $this->assertResultingState($lockedRequest);
             $this->assertJourneyOrdering($lockedRequest);
 
@@ -220,6 +231,7 @@ final class DeliveryJobEditService
                 'bloodBikeGroupHandoffs',
                 'legs.collectionPlace',
                 'legs.deliveryPlace',
+                'legs.plannedRider',
             ])
             ->whereKey($requestId)
             ->lockForUpdate()
@@ -237,6 +249,90 @@ final class DeliveryJobEditService
             ->get();
 
         return $locked->linkLegsToParent();
+    }
+
+    /**
+     * @param  list<array{field: string, previous: mixed, next: mixed}>  $changes
+     */
+    private function applyPlannedRider(
+        DeliveryRequest $request,
+        ?DeliveryLeg $targetLeg,
+        mixed $externalId,
+        array &$changes,
+    ): void {
+        $leg = $targetLeg ?? $request->legs->sortBy('leg_number')->first();
+        if ($leg === null) {
+            throw ValidationException::withMessages([
+                'job' => ['This job has no journey legs to edit.'],
+            ]);
+        }
+
+        $leg->loadMissing('plannedRider');
+        $previous = $leg->plannedRider;
+        $next = $externalId === null || $externalId === ''
+            ? null
+            : $this->riders->fromExternalId((int) $externalId);
+
+        $this->recordChange(
+            $changes,
+            'plannedRider',
+            $previous === null ? null : [
+                'id' => (string) $previous->external_id,
+                'name' => $previous->name,
+            ],
+            $next === null ? null : [
+                'id' => (string) $next->external_id,
+                'name' => $next->name,
+            ],
+        );
+
+        $leg->planned_rider_id = $next?->id;
+        $leg->setRelation('plannedRider', $next);
+    }
+
+    private function bindTodaysPlannedShift(DeliveryRequest $request): void
+    {
+        if (! $this->jobs->scheduleIsToday($request->scheduled_collection_at)) {
+            return;
+        }
+
+        if (! $this->jobs->scheduleIsFuture($request->scheduled_collection_at)) {
+            return;
+        }
+
+        foreach ($request->legs as $leg) {
+            if ($leg->status !== JobStatus::New
+                || $leg->planned_rider_id === null
+                || $leg->operational_shift_id !== null
+            ) {
+                continue;
+            }
+
+            $shift = $this->jobs->activeShiftForRider($leg->planned_rider_id);
+            if ($shift === null) {
+                continue;
+            }
+
+            $leg->status = JobStatus::Allocated;
+            $leg->operational_shift_id = $shift->id;
+            $leg->allocated_at = now();
+        }
+
+        $this->jobs->applyLegStatusToRequest($request);
+    }
+
+    private function assertPlannedRiderStillFuture(DeliveryRequest $request): void
+    {
+        $planned = $request->legs->contains(
+            static fn (DeliveryLeg $leg): bool => $leg->planned_rider_id !== null,
+        );
+        if (! $planned || $this->jobs->scheduleIsFuture($request->scheduled_collection_at)) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'plannedRiderId' => ['A planned rider needs a collection time in the future.'],
+        ]);
     }
 
     /**
