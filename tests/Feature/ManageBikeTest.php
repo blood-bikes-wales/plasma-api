@@ -46,24 +46,30 @@ class ManageBikeTest extends TestCase
         $this->postJson("/api/bikes/{$bike->id}/retire")->assertUnauthorized();
     }
 
-    public function test_a_controller_cannot_manage_bikes(): void
+    public function test_a_controller_manages_bikes(): void
     {
-        $bike = Bike::factory()->create();
-
         $this->fakeDirectory($this->controllerVolunteer());
         $this->mockVerifiedClaims(['email' => 'rider@bloodbikes.wales']);
 
-        $this->withToken('valid-token')
+        $created = $this->withToken('valid-token')
             ->postJson('/api/bikes', $this->validCreatePayload())
-            ->assertForbidden();
+            ->assertCreated()
+            ->assertJsonPath('registration', 'CF12 ABC')
+            ->assertJsonPath('area', 'E')
+            ->assertJsonPath('status', 'active')
+            ->assertJsonPath('lastRecordedMileage', 12000)
+            ->assertJsonPath('purchasedAt', '2024-03-15');
+
+        $bikeId = $created->json('id');
 
         $this->withToken('valid-token')
-            ->patchJson("/api/bikes/{$bike->id}", $this->validUpdatePayload())
-            ->assertForbidden();
+            ->patchJson("/api/bikes/{$bikeId}", $this->validUpdatePayload())
+            ->assertOk();
 
         $this->withToken('valid-token')
-            ->postJson("/api/bikes/{$bike->id}/retire")
-            ->assertForbidden();
+            ->postJson("/api/bikes/{$bikeId}/retire")
+            ->assertOk()
+            ->assertJsonPath('status', 'retired');
     }
 
     public function test_a_rider_cannot_manage_bikes(): void
@@ -234,7 +240,7 @@ class ManageBikeTest extends TestCase
             ->assertJsonValidationErrors(['bike']);
     }
 
-    public function test_managed_list_requires_manage_bikes_capability(): void
+    public function test_a_controller_lists_bikes_including_retired(): void
     {
         Bike::factory()->create(['registration' => 'CF12 ABC']);
         Bike::factory()->retired()->create(['registration' => 'CF34 DEF']);
@@ -244,7 +250,10 @@ class ManageBikeTest extends TestCase
 
         $this->withToken('valid-token')
             ->getJson('/api/bikes?status=all')
-            ->assertForbidden();
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonFragment(['registration' => 'CF12 ABC'])
+            ->assertJsonFragment(['registration' => 'CF34 DEF']);
     }
 
     public function test_trustee_can_list_all_bikes_with_filters(): void
