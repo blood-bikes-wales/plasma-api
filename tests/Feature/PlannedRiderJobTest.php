@@ -118,7 +118,7 @@ class PlannedRiderJobTest extends TestCase
         $this->withToken('valid-token')
             ->postJson('/api/jobs', [
                 ...$this->validPayload(),
-                'scheduledCollectionAt' => now()->addHour()->toIso8601String(),
+                'scheduledCollectionAt' => $this->laterToday(),
                 'plannedRiderId' => 200002,
             ])
             ->assertCreated()

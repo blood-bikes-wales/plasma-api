@@ -13,28 +13,50 @@ use Illuminate\Contracts\Validation\ValidationRule;
  * (029 2074 7747) and mobiles (07700 900101) but not international numbers.
  *
  * The SPA applies the same rule in `ukPhoneSchema` (app/lib/validation.ts), so
- * keep the two in step. The value is only checked here, never rewritten.
+ * keep the two in step. A number that passes is stored as digits only
+ * (`canonical`); the screen groups those digits when it shows the number.
  */
 class UkPhoneNumber implements ValidationRule
 {
     public const MESSAGE = 'Enter a valid UK phone number, for example 029 2074 7747';
 
-    public static function passes(mixed $value): bool
+    /**
+     * Digits starting with 0, or null when the value is not a UK number.
+     */
+    public static function canonical(mixed $value): ?string
     {
         if (! is_string($value)) {
-            return false;
+            return null;
         }
 
         $number = preg_replace('/[ \-()]/', '', trim($value));
         if ($number === null) {
-            return false;
+            return null;
         }
 
         if (str_starts_with($number, '+44')) {
             $number = '0'.substr($number, 3);
         }
 
-        return preg_match('/^0\d{9,10}\z/', $number) === 1;
+        if (preg_match('/^0\d{9,10}\z/', $number) !== 1) {
+            return null;
+        }
+
+        return $number;
+    }
+
+    /**
+     * The digit form when the value is a UK number, otherwise the original value
+     * so validation can still reject it.
+     */
+    public static function forStorage(mixed $value): mixed
+    {
+        return self::canonical($value) ?? $value;
+    }
+
+    public static function passes(mixed $value): bool
+    {
+        return self::canonical($value) !== null;
     }
 
     public function validate(string $attribute, mixed $value, Closure $fail): void
