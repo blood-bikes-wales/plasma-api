@@ -21,4 +21,6 @@ enum Capability: string
     case ManagePostcodeAreas = 'manage-postcode-areas';
     case ViewJobContents = 'view-job-contents';
     case ManageJobContents = 'manage-job-contents';
+    case ViewBloodBikeGroups = 'view-blood-bike-groups';
+    case ManageBloodBikeGroups = 'manage-blood-bike-groups';
 }

@@ -4,9 +4,11 @@ namespace App\Http\Resources;
 
 use App\Authorization\Capability;
 use App\Authorization\RequestRoles;
+use App\Enums\BloodBikeGroupHandoffEnd;
 use App\Enums\JobType;
 use App\Models\DeliveryLeg;
 use App\Models\DeliveryRequest;
+use App\Models\DeliveryRequestBloodBikeGroupHandoff;
 use App\Models\Place;
 use App\Services\Jobs\DeliveryJobEditService;
 use Illuminate\Http\Request;
@@ -74,8 +76,16 @@ class DeliveryJobResource extends JsonResource
                     'secondaryPhone' => $motherParty?->phone_secondary,
                 ] : null,
             ),
-            'collection' => $this->placePayload($collection, null),
-            'delivery' => $this->placePayload($delivery, null),
+            'collection' => $this->placePayload(
+                $collection,
+                null,
+                $this->bloodBikeGroupPayload($job, BloodBikeGroupHandoffEnd::Collection),
+            ),
+            'delivery' => $this->placePayload(
+                $delivery,
+                null,
+                $this->bloodBikeGroupPayload($job, BloodBikeGroupHandoffEnd::Delivery),
+            ),
             'estimatedCollectionAt' => null,
             'estimatedDeliveryAt' => null,
             'plannedArrivalAt' => null,
@@ -143,8 +153,16 @@ class DeliveryJobResource extends JsonResource
                     'secondaryPhone' => $motherParty?->phone_secondary,
                 ] : null,
             ),
-            'collection' => $this->placePayload($collection, $leg->collection_notes),
-            'delivery' => $this->placePayload($delivery, $leg->delivery_notes),
+            'collection' => $this->placePayload(
+                $collection,
+                $leg->collection_notes,
+                $this->bloodBikeGroupPayload($deliveryRequest, BloodBikeGroupHandoffEnd::Collection),
+            ),
+            'delivery' => $this->placePayload(
+                $delivery,
+                $leg->delivery_notes,
+                $this->bloodBikeGroupPayload($deliveryRequest, BloodBikeGroupHandoffEnd::Delivery),
+            ),
             'estimatedCollectionAt' => $leg->estimated_collection_at?->toIso8601String(),
             'estimatedDeliveryAt' => $leg->estimated_delivery_at?->toIso8601String(),
             'plannedArrivalAt' => $leg->planned_arrival_at?->toIso8601String(),
@@ -188,9 +206,10 @@ class DeliveryJobResource extends JsonResource
     }
 
     /**
+     * @param  array{id: string, name: string}|null  $bloodBikeGroup
      * @return array<string, mixed>
      */
-    private function placePayload(?Place $place, ?string $notes): array
+    private function placePayload(?Place $place, ?string $notes, ?array $bloodBikeGroup = null): array
     {
         return [
             'placeId' => $place?->external_id,
@@ -199,6 +218,37 @@ class DeliveryJobResource extends JsonResource
             'latitude' => $place?->latitude,
             'longitude' => $place?->longitude,
             'notes' => $notes,
+            'bloodBikeGroup' => $bloodBikeGroup,
+        ];
+    }
+
+    /**
+     * @return array{id: string, name: string}|null
+     */
+    private function bloodBikeGroupPayload(
+        ?DeliveryRequest $request,
+        BloodBikeGroupHandoffEnd $end,
+    ): ?array {
+        if ($request === null) {
+            return null;
+        }
+
+        $handoffs = $request->relationLoaded('bloodBikeGroupHandoffs')
+            ? $request->bloodBikeGroupHandoffs
+            : $request->bloodBikeGroupHandoffs()->get();
+
+        /** @var DeliveryRequestBloodBikeGroupHandoff|null $handoff */
+        $handoff = $handoffs->first(
+            fn (DeliveryRequestBloodBikeGroupHandoff $row): bool => $row->end === $end,
+        );
+
+        if ($handoff === null) {
+            return null;
+        }
+
+        return [
+            'id' => $handoff->blood_bike_group_id,
+            'name' => $handoff->name_snapshot,
         ];
     }
 }

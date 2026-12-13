@@ -2,6 +2,7 @@
 
 namespace App\Services\Jobs;
 
+use App\Enums\BloodBikeGroupHandoffEnd;
 use App\Enums\JobAction;
 use App\Enums\JobListSort;
 use App\Enums\JobScope;
@@ -27,7 +28,10 @@ use Illuminate\Validation\ValidationException;
 
 final class DeliveryJobService
 {
-    public function __construct(private readonly RelayJobStatusAggregator $relayStatus) {}
+    public function __construct(
+        private readonly RelayJobStatusAggregator $relayStatus,
+        private readonly BloodBikeGroupHandoffSync $bloodBikeGroupHandoffs,
+    ) {}
 
     /**
      * Relations for a list/detail top-level request (relay or soon-to-be flattened single leg).
@@ -39,12 +43,14 @@ final class DeliveryJobService
         'milkDetail.motherParty',
         'contentType',
         'serviceAreas',
+        'bloodBikeGroupHandoffs',
         'legs.collectionPlace',
         'legs.deliveryPlace',
         'legs.operationalShift.rider',
         'legs.request.senderParty',
         'legs.request.milkDetail.motherParty',
         'legs.request.serviceAreas',
+        'legs.request.bloodBikeGroupHandoffs',
     ];
 
     /**
@@ -58,6 +64,7 @@ final class DeliveryJobService
         'request.milkDetail.motherParty',
         'request.contentType',
         'request.serviceAreas',
+        'request.bloodBikeGroupHandoffs',
         'request.legs',
     ];
 
@@ -121,6 +128,22 @@ final class DeliveryJobService
             }
 
             $request->serviceAreas()->sync($this->serviceAreaIds(array_values($payload['serviceAreas'])));
+
+            $request->setRelation('bloodBikeGroupHandoffs', collect());
+            if (array_key_exists('bloodBikeGroupId', $collection)) {
+                $this->bloodBikeGroupHandoffs->sync(
+                    $request,
+                    BloodBikeGroupHandoffEnd::Collection,
+                    $collection['bloodBikeGroupId'],
+                );
+            }
+            if (array_key_exists('bloodBikeGroupId', $delivery)) {
+                $this->bloodBikeGroupHandoffs->sync(
+                    $request,
+                    BloodBikeGroupHandoffEnd::Delivery,
+                    $delivery['bloodBikeGroupId'],
+                );
+            }
 
             $leg = DeliveryLeg::query()->create([
                 'id' => $sharedId,

@@ -81,6 +81,11 @@ class StoreDeliveryJobRequest extends FormRequest
             'collection.latitude' => ['required', 'numeric', 'between:-90,90'],
             'collection.longitude' => ['required', 'numeric', 'between:-180,180'],
             'collection.notes' => ['nullable', 'string', 'max:500'],
+            'collection.bloodBikeGroupId' => [
+                'nullable',
+                'uuid',
+                Rule::exists('blood_bike_groups', 'id')->where('active', true),
+            ],
             'delivery' => ['required', 'array'],
             'delivery.placeId' => ['required', 'string', 'max:255'],
             'delivery.address' => ['required', 'string', 'max:500'],
@@ -88,6 +93,11 @@ class StoreDeliveryJobRequest extends FormRequest
             'delivery.latitude' => ['required', 'numeric', 'between:-90,90'],
             'delivery.longitude' => ['required', 'numeric', 'between:-180,180'],
             'delivery.notes' => ['nullable', 'string', 'max:500'],
+            'delivery.bloodBikeGroupId' => [
+                'nullable',
+                'uuid',
+                Rule::exists('blood_bike_groups', 'id')->where('active', true),
+            ],
             // The chosen name is stored as text on the job, so later renames or retirements of the entry do not touch it.
             'contents' => [
                 'required',
@@ -117,6 +127,8 @@ class StoreDeliveryJobRequest extends FormRequest
         return [
             'contents.required' => 'Choose the contents.',
             'contents.exists' => 'Choose the contents from the list.',
+            'collection.bloodBikeGroupId.exists' => 'Choose a blood bike group from the list.',
+            'delivery.bloodBikeGroupId.exists' => 'Choose a blood bike group from the list.',
             'milkMillilitres.required' => 'Enter how much milk is being collected.',
             'milkMillilitres.prohibited' => 'Milk quantity can only be recorded for milk jobs.',
             'milkMillilitres.integer' => 'Milk quantity must be a whole number of millilitres.',
@@ -194,7 +206,7 @@ class StoreDeliveryJobRequest extends FormRequest
             return null;
         }
 
-        return [
+        $normalised = [
             'placeId' => $location['placeId'] ?? $location['place_id'] ?? null,
             'address' => $location['address'] ?? null,
             'postcode' => $this->normalisePostcode($location['postcode'] ?? null),
@@ -202,6 +214,17 @@ class StoreDeliveryJobRequest extends FormRequest
             'longitude' => $location['longitude'] ?? $location['lng'] ?? $location['lon'] ?? null,
             'notes' => $this->normaliseNotes($location['notes'] ?? null),
         ];
+
+        if (array_key_exists('bloodBikeGroupId', $location)
+            || array_key_exists('blood_bike_group_id', $location)
+        ) {
+            $groupId = $location['bloodBikeGroupId'] ?? $location['blood_bike_group_id'];
+            $normalised['bloodBikeGroupId'] = is_string($groupId) && trim($groupId) !== ''
+                ? trim($groupId)
+                : null;
+        }
+
+        return $normalised;
     }
 
     private function normalisePostcode(mixed $postcode): mixed

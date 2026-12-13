@@ -2,6 +2,7 @@
 
 namespace App\Services\Jobs;
 
+use App\Enums\BloodBikeGroupHandoffEnd;
 use App\Enums\JobStatus;
 use App\Enums\JobType;
 use App\Models\DeliveryJobEdit;
@@ -216,6 +217,7 @@ final class DeliveryJobEditService
                 'milkDetail.motherParty',
                 'contentType',
                 'serviceAreas',
+                'bloodBikeGroupHandoffs',
                 'legs.collectionPlace',
                 'legs.deliveryPlace',
             ])
@@ -611,6 +613,15 @@ final class DeliveryJobEditService
             }
         }
 
+        if (array_key_exists('bloodBikeGroupId', $stop)) {
+            app(BloodBikeGroupHandoffSync::class)->sync(
+                $request,
+                BloodBikeGroupHandoffEnd::Collection,
+                $stop['bloodBikeGroupId'],
+                $changes,
+            );
+        }
+
         if (! array_key_exists('collectionRecord', $stop)) {
             return;
         }
@@ -655,6 +666,15 @@ final class DeliveryJobEditService
             if (! $this->sameInstant($leg->estimated_delivery_at, $next)) {
                 $leg->estimated_delivery_at = $next;
             }
+        }
+
+        if (array_key_exists('bloodBikeGroupId', $stop)) {
+            app(BloodBikeGroupHandoffSync::class)->sync(
+                $request,
+                BloodBikeGroupHandoffEnd::Delivery,
+                $stop['bloodBikeGroupId'],
+                $changes,
+            );
         }
 
         if (! array_key_exists('deliveryRecord', $stop)) {

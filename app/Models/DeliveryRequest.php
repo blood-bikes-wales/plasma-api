@@ -96,6 +96,19 @@ class DeliveryRequest extends Model
     }
 
     /**
+     * Optional blood bike group handoffs for the overall collection / delivery ends.
+     *
+     * @return HasMany<DeliveryRequestBloodBikeGroupHandoff, $this>
+     */
+    public function bloodBikeGroupHandoffs(): HasMany
+    {
+        return $this->hasMany(
+            DeliveryRequestBloodBikeGroupHandoff::class,
+            'delivery_request_id',
+        );
+    }
+
+    /**
      * @return BelongsToMany<ServiceArea, $this>
      */
     public function serviceAreas(): BelongsToMany
