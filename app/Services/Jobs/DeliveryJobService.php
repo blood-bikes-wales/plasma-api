@@ -5,6 +5,7 @@ namespace App\Services\Jobs;
 use App\Enums\BloodBikeGroupHandoffEnd;
 use App\Enums\JobAction;
 use App\Enums\JobListSort;
+use App\Enums\JobListSortDirection;
 use App\Enums\JobScope;
 use App\Enums\JobStatus;
 use App\Enums\JobType;
@@ -193,6 +194,7 @@ final class DeliveryJobService
         JobScope $scope,
         bool $includeOlderCompleted = true,
         JobListSort $sort = JobListSort::CreatedAt,
+        JobListSortDirection $direction = JobListSortDirection::Newest,
     ): Collection {
         $query = DeliveryRequest::query()
             ->whereIn('status', $scope->statuses())
@@ -202,9 +204,10 @@ final class DeliveryJobService
             $this->wherePastDay($query);
         }
 
+        $sqlDirection = $direction->sql();
         $requests = $query
-            ->orderByDesc($sort->column())
-            ->orderByDesc('id')
+            ->orderBy($sort->column(), $sqlDirection)
+            ->orderBy('id', $sqlDirection)
             ->get()
             ->each(static fn (DeliveryRequest $request): DeliveryRequest => $request->linkLegsToParent());
 

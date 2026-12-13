@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Enums\JobListLayout;
 use App\Enums\JobListSort;
+use App\Enums\JobListSortDirection;
 use App\Enums\Role;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\AttachUserRoles;
@@ -51,7 +52,7 @@ class MeController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        /** @var array{show_completed_jobs?: bool, job_list_sort?: string, job_list_layout?: string} $changes */
+        /** @var array{show_completed_jobs?: bool, job_list_sort?: string, job_list_sort_direction?: string, job_list_layout?: string} $changes */
         $changes = [];
 
         if ($request->exists('showCompletedJobs')) {
@@ -60,6 +61,10 @@ class MeController extends Controller
 
         if ($request->exists('jobListSort')) {
             $changes['job_list_sort'] = $request->enum('jobListSort', JobListSort::class)->value;
+        }
+
+        if ($request->exists('jobListSortDirection')) {
+            $changes['job_list_sort_direction'] = $request->enum('jobListSortDirection', JobListSortDirection::class)->value;
         }
 
         if ($request->exists('jobListLayout')) {

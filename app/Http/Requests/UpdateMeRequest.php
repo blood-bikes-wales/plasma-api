@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Enums\JobListLayout;
 use App\Enums\JobListSort;
+use App\Enums\JobListSortDirection;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -25,9 +26,10 @@ class UpdateMeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'showCompletedJobs' => ['required_without_all:jobListSort,jobListLayout', 'boolean'],
-            'jobListSort' => ['required_without_all:showCompletedJobs,jobListLayout', Rule::enum(JobListSort::class)],
-            'jobListLayout' => ['required_without_all:showCompletedJobs,jobListSort', Rule::enum(JobListLayout::class)],
+            'showCompletedJobs' => ['required_without_all:jobListSort,jobListLayout,jobListSortDirection', 'boolean'],
+            'jobListSort' => ['required_without_all:showCompletedJobs,jobListLayout,jobListSortDirection', Rule::enum(JobListSort::class)],
+            'jobListSortDirection' => ['required_without_all:showCompletedJobs,jobListSort,jobListLayout', Rule::enum(JobListSortDirection::class)],
+            'jobListLayout' => ['required_without_all:showCompletedJobs,jobListSort,jobListSortDirection', Rule::enum(JobListLayout::class)],
         ];
     }
 
@@ -37,9 +39,10 @@ class UpdateMeRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'showCompletedJobs.required_without_all' => 'Send showCompletedJobs, jobListSort or jobListLayout to change.',
-            'jobListSort.required_without_all' => 'Send showCompletedJobs, jobListSort or jobListLayout to change.',
-            'jobListLayout.required_without_all' => 'Send showCompletedJobs, jobListSort or jobListLayout to change.',
+            'showCompletedJobs.required_without_all' => 'Send showCompletedJobs, jobListSort, jobListSortDirection or jobListLayout to change.',
+            'jobListSort.required_without_all' => 'Send showCompletedJobs, jobListSort, jobListSortDirection or jobListLayout to change.',
+            'jobListSortDirection.required_without_all' => 'Send showCompletedJobs, jobListSort, jobListSortDirection or jobListLayout to change.',
+            'jobListLayout.required_without_all' => 'Send showCompletedJobs, jobListSort, jobListSortDirection or jobListLayout to change.',
         ];
     }
 }

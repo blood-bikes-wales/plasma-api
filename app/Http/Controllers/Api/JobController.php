@@ -50,6 +50,7 @@ class JobController extends Controller
                     $jobScope,
                     $includeOlderCompleted,
                     $this->settings->jobListSort($user),
+                    $this->settings->jobListSortDirection($user),
                 ),
             ),
         ]);

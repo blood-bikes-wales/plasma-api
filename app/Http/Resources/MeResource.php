@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\JobListLayout;
 use App\Enums\JobListSort;
+use App\Enums\JobListSortDirection;
 use App\Enums\Role;
 use App\Http\Middleware\AttachUserRoles;
 use App\Models\User;
@@ -39,6 +40,7 @@ class MeResource extends JsonResource
             'settings' => [
                 'showCompletedJobs' => $this->settings?->show_completed_jobs ?? false,
                 'jobListSort' => ($this->settings?->job_list_sort ?? JobListSort::CreatedAt)->value,
+                'jobListSortDirection' => ($this->settings?->job_list_sort_direction ?? JobListSortDirection::Newest)->value,
                 'jobListLayout' => ($this->settings?->job_list_layout ?? JobListLayout::List)->value,
             ],
             'created_at' => $this->created_at,

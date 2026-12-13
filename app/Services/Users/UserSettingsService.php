@@ -4,6 +4,7 @@ namespace App\Services\Users;
 
 use App\Enums\JobListLayout;
 use App\Enums\JobListSort;
+use App\Enums\JobListSortDirection;
 use App\Models\User;
 use App\Models\UserSetting;
 use Illuminate\Support\Str;
@@ -28,6 +29,14 @@ final class UserSettingsService
     }
 
     /**
+     * Preferred chronological direction. No settings row means newest first.
+     */
+    public function jobListSortDirection(User $user): JobListSortDirection
+    {
+        return $user->settings?->job_list_sort_direction ?? JobListSortDirection::Newest;
+    }
+
+    /**
      * Preferred Jobs board layout. No settings row means list.
      */
     public function jobListLayout(User $user): JobListLayout
@@ -44,7 +53,7 @@ final class UserSettingsService
      * Only columns present in `$changes` are updated on conflict; missing keys use defaults
      * on insert so a first write of one setting does not wipe the others.
      *
-     * @param  array{show_completed_jobs?: bool, job_list_sort?: string, job_list_layout?: string}  $changes
+     * @param  array{show_completed_jobs?: bool, job_list_sort?: string, job_list_sort_direction?: string, job_list_layout?: string}  $changes
      */
     public function update(User $user, array $changes): void
     {
@@ -59,6 +68,7 @@ final class UserSettingsService
             'user_id' => $user->id,
             'show_completed_jobs' => $changes['show_completed_jobs'] ?? false,
             'job_list_sort' => $changes['job_list_sort'] ?? JobListSort::CreatedAt->value,
+            'job_list_sort_direction' => $changes['job_list_sort_direction'] ?? JobListSortDirection::Newest->value,
             'job_list_layout' => $changes['job_list_layout'] ?? JobListLayout::List->value,
             'created_at' => $now,
             'updated_at' => $now,
@@ -70,6 +80,9 @@ final class UserSettingsService
         }
         if (array_key_exists('job_list_sort', $changes)) {
             $updateColumns[] = 'job_list_sort';
+        }
+        if (array_key_exists('job_list_sort_direction', $changes)) {
+            $updateColumns[] = 'job_list_sort_direction';
         }
         if (array_key_exists('job_list_layout', $changes)) {
             $updateColumns[] = 'job_list_layout';
