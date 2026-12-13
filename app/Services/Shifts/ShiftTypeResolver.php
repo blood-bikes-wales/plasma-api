@@ -85,9 +85,11 @@ final class ShiftTypeResolver
     }
 
     /**
-     * The shift whose start..end window contains the time, otherwise the next
-     * one to start (within the lookup window). A shift that has already ended
-     * is never chosen: a rider who is not rostered now gets no type.
+     * The shift whose start..end window contains the time, otherwise the
+     * nearest start within 24 hours, including a shift that has already ended.
+     * A shift with no end never contains the time; it is only a nearest-start
+     * candidate. The 24-hour check does not apply to a window that contains
+     * the time.
      *
      * @param  list<Shift>  $shifts
      */
@@ -100,9 +102,9 @@ final class ShiftTypeResolver
         foreach ($shifts as $shift) {
             $untilStart = $shift->startsAt->getTimestamp() - $at->getTimestamp();
             $contains = $untilStart <= 0 && $shift->endsAt !== null && $at < $shift->endsAt;
-            $upcoming = $untilStart > 0 && $untilStart <= $windowSeconds;
+            $startWithinWindow = abs($untilStart) <= $windowSeconds;
 
-            if ($contains || $upcoming) {
+            if ($contains || $startWithinWindow) {
                 $candidates[] = ['shift' => $shift, 'contains' => $contains, 'distance' => abs($untilStart)];
             }
         }
