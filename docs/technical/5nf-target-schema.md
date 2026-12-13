@@ -17,7 +17,7 @@ Target for bringing Plasma’s domain tables to fifth normal form (5NF / PJ/NF).
 Already 5NF — keep:
 
 - `delivery_job_service_areas` (rename conceptually to `delivery_request_service_areas`)
-- `outbound_postcode_areas`, `service_areas`, `riders`, `bikes`, `users`, `job_content_types`
+- `outbound_postcode_areas`, `service_areas`, `riders`, `bikes`, `users`, `job_content_types`, `blood_bike_groups`
 - `places` as an external geocode snapshot (not a join-dependency problem)
 - `outbound_postcode_area_audits.changes` JSON (event log, not a domain relvar)
 
@@ -31,6 +31,8 @@ erDiagram
   delivery_requests ||--o| milk_job_details : subtype
   delivery_requests }o--o| job_content_types : catalog
   delivery_requests }o--o{ service_areas : pivot
+  delivery_requests ||--o{ delivery_request_blood_bike_group_handoffs : ends
+  blood_bike_groups ||--o{ delivery_request_blood_bike_group_handoffs : catalog
   delivery_legs }o--|| places : collection
   delivery_legs }o--|| places : delivery
   delivery_legs }o--o| operational_shifts : allocated
@@ -163,6 +165,19 @@ Constraints (committed):
 | `content_label_snapshot` | Historical label; survives rename/retire |
 
 Controlled redundancy: snapshot duplicates the catalog name at create time. Pure 5NF would store only the FK; Plasma keeps the snapshot so completed jobs remain readable after catalog edits (matches current API note on `PATCH /api/job-contents/{id}`).
+
+## 3b. Blood bike group handoffs (request ends)
+
+Overall collect-from / deliver-to may optionally be a handover with another blood bike group. Places remain geocode destinations on legs; the handoff is a request-level fact (intermediate relay legs are irrelevant).
+
+| Mechanism | Role |
+|-----------|------|
+| `blood_bike_groups` | Editable catalog |
+| `delivery_request_blood_bike_group_handoffs` | Optional row per `(delivery_request_id, end)` where `end` is `collection` \| `delivery` |
+| `blood_bike_group_id` | Normalized link when known |
+| `name_snapshot` | Historical label; same controlled redundancy as contents |
+
+Absence of a handoff row means that end is not a group handover (no nullable group columns on `delivery_requests`).
 
 ## 4. Mileage single source of truth
 

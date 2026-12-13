@@ -2,6 +2,7 @@
 
 use App\Enums\JobScope;
 use App\Http\Controllers\Api\BikeController;
+use App\Http\Controllers\Api\BloodBikeGroupController;
 use App\Http\Controllers\Api\DirectoryController;
 use App\Http\Controllers\Api\JobContentTypeController;
 use App\Http\Controllers\Api\JobController;
@@ -116,5 +117,17 @@ Route::middleware(['auth.google', 'roles'])->group(function () {
             ->name('job-contents.store');
         Route::patch('/job-contents/{jobContent}', [JobContentTypeController::class, 'update'])
             ->name('job-contents.update');
+    });
+
+    Route::middleware('access:view-blood-bike-groups')->group(function () {
+        Route::get('/blood-bike-groups', [BloodBikeGroupController::class, 'index'])
+            ->name('blood-bike-groups.index');
+    });
+
+    Route::middleware('access:manage-blood-bike-groups')->group(function () {
+        Route::post('/blood-bike-groups', [BloodBikeGroupController::class, 'store'])
+            ->name('blood-bike-groups.store');
+        Route::patch('/blood-bike-groups/{bloodBikeGroup}', [BloodBikeGroupController::class, 'update'])
+            ->name('blood-bike-groups.update');
     });
 });

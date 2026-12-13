@@ -31,7 +31,8 @@ final class CapabilityMatrix
                 Role::Controller,
             ],
             Capability::ViewBikes,
-            Capability::ViewJobContents => [
+            Capability::ViewJobContents,
+            Capability::ViewBloodBikeGroups => [
                 Role::Controller,
                 Role::Trustee,
             ],
@@ -43,7 +44,8 @@ final class CapabilityMatrix
                 Role::Trustee,
             ],
             Capability::ManagePostcodeAreas,
-            Capability::ManageJobContents => [
+            Capability::ManageJobContents,
+            Capability::ManageBloodBikeGroups => [
                 Role::Trustee,
             ],
         };

@@ -237,6 +237,14 @@ class UpdateDeliveryJobRequest extends FormRequest
             $rules["{$group}.{$estimateKey}"] = ['nullable', 'date'];
         }
 
+        if ($has('bloodBikeGroupId') || $has('blood_bike_group_id')) {
+            $rules["{$group}.bloodBikeGroupId"] = [
+                'nullable',
+                'uuid',
+                Rule::exists('blood_bike_groups', 'id')->where('active', true),
+            ];
+        }
+
         return $rules;
     }
 
@@ -421,6 +429,15 @@ class UpdateDeliveryJobRequest extends FormRequest
             if (is_array($record)) {
                 $normalised[$recordKey] = $this->normaliseRecord($record, $recordKey);
             }
+        }
+
+        if (array_key_exists('bloodBikeGroupId', $stop)
+            || array_key_exists('blood_bike_group_id', $stop)
+        ) {
+            $groupId = $stop['bloodBikeGroupId'] ?? $stop['blood_bike_group_id'];
+            $normalised['bloodBikeGroupId'] = is_string($groupId) && trim($groupId) !== ''
+                ? trim($groupId)
+                : null;
         }
 
         return $normalised;
