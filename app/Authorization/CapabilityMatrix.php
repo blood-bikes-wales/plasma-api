@@ -37,6 +37,7 @@ final class CapabilityMatrix
                 Role::Trustee,
             ],
             Capability::ManageBikes => [
+                Role::Controller,
                 Role::Trustee,
             ],
             Capability::ViewPostcodeAreas => [

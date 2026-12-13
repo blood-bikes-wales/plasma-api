@@ -97,9 +97,9 @@ Do not document routes that are not registered.
 | PATCH | `/api/me` | `auth.google` (any signed-in user, no role needed) | Change the caller's own settings; body may include `showCompletedJobs: boolean`, `jobListSort: "createdAt"|"updatedAt"`, `jobListSortDirection: "newest"|"oldest"`, and/or `jobListLayout: "list"|"cards"` (at least one required, 422 otherwise); returns the updated profile |
 | GET | `/api/shifts/active` | `auth.google` + any Plasma role | `{ "data": [ ActiveShift, … ] }` camelCase including `shiftType`, `rosterStartsAt`, `rosterEndsAt` (Three Rings snapshot from logon; not re-fetched) |
 | GET | `/api/bikes` | `auth.google` + controller or trustee (`view-bikes`) | `{ "data": [ { id, registration, area, status, lastRecordedMileage, purchasedAt? } ] }` — active bikes for shift logon; optional `status` / `area` query filters require `manage-bikes` |
-| POST | `/api/bikes` | `auth.google` + trustee/admin (`manage-bikes`) | Create bike; body `{ registration, area, lastRecordedMileage, purchasedAt? }`; 201 |
-| PATCH | `/api/bikes/{id}` | `auth.google` + trustee/admin (`manage-bikes`) | Update registration, area, purchasedAt |
-| POST | `/api/bikes/{id}/retire` | `auth.google` + trustee/admin (`manage-bikes`) | Retire bike (no hard delete) |
+| POST | `/api/bikes` | `auth.google` + controller or trustee (`manage-bikes`; admin via hierarchy) | Create bike; body `{ registration, area, lastRecordedMileage, purchasedAt? }`; 201 |
+| PATCH | `/api/bikes/{id}` | `auth.google` + controller or trustee (`manage-bikes`; admin via hierarchy) | Update registration, area, purchasedAt |
+| POST | `/api/bikes/{id}/retire` | `auth.google` + controller or trustee (`manage-bikes`; admin via hierarchy) | Retire bike (no hard delete) |
 | GET | `/api/job-contents` | `auth.google` + controller or trustee (`view-job-contents`; admin via hierarchy) | `{ "data": [ { id, name } ] }` — active entries for the New Job contents picker; callers with `manage-job-contents` also get retired entries plus `active` and `sortOrder` |
 | POST | `/api/job-contents` | `auth.google` + trustee/admin (`manage-job-contents`) | Add an entry; body `{ name, sortOrder?, active? }`; names are trimmed and unique ignoring case; 201 |
 | PATCH | `/api/job-contents/{id}` | `auth.google` + trustee/admin (`manage-job-contents`) | Rename, deactivate/reactivate or reorder; body `{ name?, active?, sortOrder? }` (at least one). Jobs keep the text they were created with |
