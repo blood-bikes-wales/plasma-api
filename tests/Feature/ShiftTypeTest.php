@@ -235,19 +235,19 @@ class ShiftTypeTest extends TestCase
         $this->assertSame('Milk', $this->resolver()->resolve(self::RIDER_ID, $at)?->label);
     }
 
-    public function test_a_shift_that_already_ended_is_not_a_match(): void
+    public function test_an_ended_shift_within_24h_is_the_nearest_start(): void
     {
         $at = CarbonImmutable::now();
 
         $this->fakeThreeRings([
-            // Yesterday evening, ended 3h ago.
+            // Started 15h ago and lasted 12h, so it ended 3h ago.
             $this->shift(1, 'Ended', 'Milk', $at->subHours(15)->toIso8601String(), [self::RIDER_ID], 12 * 3600),
         ]);
 
-        $this->assertNull($this->resolver()->resolve(self::RIDER_ID, $at));
+        $this->assertSame('Milk', $this->resolver()->resolve(self::RIDER_ID, $at)?->label);
     }
 
-    public function test_an_ended_shift_is_skipped_in_favour_of_a_later_one_today(): void
+    public function test_a_nearer_ended_start_beats_a_later_start(): void
     {
         $at = CarbonImmutable::now();
 
@@ -256,10 +256,10 @@ class ShiftTypeTest extends TestCase
             $this->shift(2, 'Later today', 'Sepsis', $at->addHours(9)->toIso8601String(), [self::RIDER_ID], 3600),
         ]);
 
-        $this->assertSame('Sepsis', $this->resolver()->resolve(self::RIDER_ID, $at)?->label);
+        $this->assertSame('Milk', $this->resolver()->resolve(self::RIDER_ID, $at)?->label);
     }
 
-    public function test_a_shift_ending_exactly_now_has_ended(): void
+    public function test_a_shift_ending_at_logon_is_the_nearest_start(): void
     {
         $at = CarbonImmutable::now();
 
@@ -267,7 +267,7 @@ class ShiftTypeTest extends TestCase
             $this->shift(1, 'Ending', 'Milk', $at->subHour()->toIso8601String(), [self::RIDER_ID], 3600),
         ]);
 
-        $this->assertNull($this->resolver()->resolve(self::RIDER_ID, $at));
+        $this->assertSame('Milk', $this->resolver()->resolve(self::RIDER_ID, $at)?->label);
     }
 
     public function test_shifts_that_start_more_than_a_day_away_are_ignored(): void
