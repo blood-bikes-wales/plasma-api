@@ -6,6 +6,7 @@ use App\Enums\JobType;
 use App\Rules\ActiveServiceAreaCode;
 use App\Rules\FutureMilkCollection;
 use App\Rules\UkPhoneNumber;
+use App\Support\OtherContents;
 use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -43,6 +44,9 @@ class StoreDeliveryJobRequest extends FormRequest
             'scheduledCollectionAt' => $this->normaliseEstimate($this->input('scheduledCollectionAt')),
             'plannedRiderId' => $this->normalisePlannedRiderId(
                 $this->input('plannedRiderId', $this->input('planned_rider_id')),
+            ),
+            'otherContents' => OtherContents::normalise(
+                $this->input('otherContents', $this->input('other_contents')),
             ),
         ]);
     }
@@ -123,6 +127,7 @@ class StoreDeliveryJobRequest extends FormRequest
                 ...($jobType === JobType::Milk->value ? [new FutureMilkCollection] : []),
             ],
             'plannedRiderId' => ['nullable', 'integer', 'min:1'],
+            'otherContents' => ['nullable', 'string', 'max:500'],
         ];
     }
 
@@ -131,6 +136,18 @@ class StoreDeliveryJobRequest extends FormRequest
         $validator->after(function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
                 return;
+            }
+
+            $contents = is_string($this->input('contents')) ? $this->input('contents') : '';
+            $other = OtherContents::normalise($this->input('otherContents'));
+            if (OtherContents::isOtherName($contents) && $other === null) {
+                $validator->errors()->add('otherContents', 'Describe the other contents.');
+            }
+            if (! OtherContents::isOtherName($contents) && $other !== null) {
+                $validator->errors()->add(
+                    'otherContents',
+                    'A description is only for the Other contents entry.',
+                );
             }
 
             $planned = $this->input('plannedRiderId');
@@ -168,6 +185,7 @@ class StoreDeliveryJobRequest extends FormRequest
             'scheduledCollectionAt.date' => 'Enter a valid collection date and time.',
             'plannedRiderId.integer' => 'Choose a rider from the directory.',
             'plannedRiderId.min' => 'Choose a rider from the directory.',
+            'otherContents.max' => 'Description must be 500 characters or fewer.',
             'mother.name.required' => "Enter the mother's name.",
             'mother.phone.required' => "Enter the mother's phone number.",
             'collection.placeId.required' => 'Collection location must include a Google Place ID.',

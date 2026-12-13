@@ -95,6 +95,7 @@ class DeliveryJobResource extends JsonResource
                 fn () => $job->needsMotherContact(),
             ),
             'contents' => $job->content_label_snapshot,
+            'otherContents' => $job->other_contents,
             'serviceAreas' => $this->whenLoaded(
                 'serviceAreas',
                 fn () => $job->serviceAreas->pluck('code')->values()->all(),
@@ -173,6 +174,7 @@ class DeliveryJobResource extends JsonResource
                 fn () => $leg->needsMotherContact(),
             ),
             'contents' => $deliveryRequest?->content_label_snapshot,
+            'otherContents' => $deliveryRequest?->other_contents,
             'serviceAreas' => $deliveryRequest?->relationLoaded('serviceAreas')
                 ? $deliveryRequest->serviceAreas->pluck('code')->values()->all()
                 : [],
