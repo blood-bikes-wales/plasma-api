@@ -166,7 +166,7 @@ class PlannedRiderJobTest extends TestCase
         $created = $this->withToken('valid-token')
             ->postJson('/api/jobs', [
                 ...$this->validPayload(),
-                'scheduledCollectionAt' => now()->addHours(2)->toIso8601String(),
+                'scheduledCollectionAt' => $this->laterToday(),
                 'plannedRiderId' => 200002,
             ])
             ->assertCreated()
@@ -211,7 +211,7 @@ class PlannedRiderJobTest extends TestCase
         $today = $this->withToken('valid-token')
             ->postJson('/api/jobs', [
                 ...$this->validPayload(),
-                'scheduledCollectionAt' => now()->addHours(3)->toIso8601String(),
+                'scheduledCollectionAt' => $this->laterToday(),
                 'plannedRiderId' => 200002,
             ])
             ->assertCreated()
@@ -297,6 +297,23 @@ class PlannedRiderJobTest extends TestCase
             ->assertOk()
             ->assertJsonPath('legs.0.plannedRider.id', '200002')
             ->assertJsonPath('legs.1.plannedRider', null);
+    }
+
+    /**
+     * A collection time that is still today in London and still in the future.
+     * A fixed hour offset crosses midnight when CI runs in the evening, and the
+     * API then treats the job as a later day.
+     */
+    private function laterToday(): string
+    {
+        $now = now()->copy()->timezone('Europe/London');
+        $later = $now->copy()->addHours(2);
+
+        if ($later->toDateString() !== $now->toDateString()) {
+            $later = $now->copy()->endOfDay();
+        }
+
+        return $later->toIso8601String();
     }
 
     /**

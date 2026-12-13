@@ -241,6 +241,39 @@ class ListDeliveryJobsTest extends TestCase
             ->assertJsonPath('data.1.reference', 'JB-1201');
     }
 
+    public function test_active_scope_honours_the_callers_job_list_sort_direction(): void
+    {
+        DeliveryJob::factory()->create([
+            'reference' => 'JB-1200',
+            'created_at' => '2026-08-29 09:00:00',
+            'updated_at' => '2026-08-29 12:00:00',
+        ]);
+        DeliveryJob::factory()->create([
+            'reference' => 'JB-1201',
+            'created_at' => '2026-08-29 10:00:00',
+            'updated_at' => '2026-08-29 11:00:00',
+        ]);
+
+        $this->fakeDirectory($this->volunteer('Controller'));
+        $this->mockVerifiedClaims();
+
+        $this->withToken('valid-token')
+            ->getJson('/api/jobs/active')
+            ->assertOk()
+            ->assertJsonPath('data.0.reference', 'JB-1201')
+            ->assertJsonPath('data.1.reference', 'JB-1200');
+
+        $this->withToken('valid-token')
+            ->patchJson('/api/me', ['jobListSortDirection' => 'oldest'])
+            ->assertOk();
+
+        $this->withToken('valid-token')
+            ->getJson('/api/jobs/active')
+            ->assertOk()
+            ->assertJsonPath('data.0.reference', 'JB-1200')
+            ->assertJsonPath('data.1.reference', 'JB-1201');
+    }
+
     public function test_a_future_relay_parent_is_listed_once_without_its_legs_as_separate_jobs(): void
     {
         Carbon::setTestNow('2026-08-29 10:00:00');

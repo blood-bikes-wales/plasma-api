@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\JobListLayout;
 use App\Enums\JobListSort;
+use App\Enums\JobListSortDirection;
 use App\Models\User;
 use App\Models\UserSetting;
 use App\Services\Users\UserSettingsService;
@@ -39,6 +40,7 @@ class UserSettingsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('settings.showCompletedJobs', false)
             ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value)
+            ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Newest->value)
             ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value);
 
         $this->assertSame(0, UserSetting::query()->count());
@@ -56,6 +58,7 @@ class UserSettingsTest extends TestCase
             ->assertJsonPath('roles', ['controller'])
             ->assertJsonPath('settings.showCompletedJobs', true)
             ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value)
+            ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Newest->value)
             ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value);
 
         $this->withToken('valid-token')
@@ -84,6 +87,7 @@ class UserSettingsTest extends TestCase
             ->patchJson('/api/me', ['jobListSort' => JobListSort::UpdatedAt->value])
             ->assertOk()
             ->assertJsonPath('settings.jobListSort', JobListSort::UpdatedAt->value)
+            ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Newest->value)
             ->assertJsonPath('settings.showCompletedJobs', false)
             ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value);
 
@@ -102,6 +106,34 @@ class UserSettingsTest extends TestCase
         $this->assertSame(1, UserSetting::query()->count());
     }
 
+    public function test_patching_me_saves_job_list_sort_direction_independently(): void
+    {
+        $this->fakeDirectory([$this->volunteer('Controller')]);
+        $this->mockVerifiedClaims();
+
+        $this->withToken('valid-token')
+            ->patchJson('/api/me', ['jobListSortDirection' => JobListSortDirection::Oldest->value])
+            ->assertOk()
+            ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Oldest->value)
+            ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value)
+            ->assertJsonPath('settings.showCompletedJobs', false)
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value);
+
+        $this->withToken('valid-token')
+            ->patchJson('/api/me', ['jobListSort' => JobListSort::UpdatedAt->value])
+            ->assertOk()
+            ->assertJsonPath('settings.jobListSort', JobListSort::UpdatedAt->value)
+            ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Oldest->value);
+
+        $this->withToken('valid-token')
+            ->patchJson('/api/me', ['jobListSortDirection' => JobListSortDirection::Newest->value])
+            ->assertOk()
+            ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Newest->value)
+            ->assertJsonPath('settings.jobListSort', JobListSort::UpdatedAt->value);
+
+        $this->assertSame(1, UserSetting::query()->count());
+    }
+
     public function test_patching_me_saves_job_list_layout_independently(): void
     {
         $this->fakeDirectory([$this->volunteer('Controller')]);
@@ -112,7 +144,8 @@ class UserSettingsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('settings.jobListLayout', JobListLayout::Cards->value)
             ->assertJsonPath('settings.showCompletedJobs', false)
-            ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value);
+            ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value)
+            ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Newest->value);
 
         $this->withToken('valid-token')
             ->patchJson('/api/me', ['jobListSort' => JobListSort::UpdatedAt->value])
@@ -138,11 +171,13 @@ class UserSettingsTest extends TestCase
             ->patchJson('/api/me', [
                 'showCompletedJobs' => true,
                 'jobListSort' => JobListSort::UpdatedAt->value,
+                'jobListSortDirection' => JobListSortDirection::Oldest->value,
                 'jobListLayout' => JobListLayout::Cards->value,
             ])
             ->assertOk()
             ->assertJsonPath('settings.showCompletedJobs', true)
             ->assertJsonPath('settings.jobListSort', JobListSort::UpdatedAt->value)
+            ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Oldest->value)
             ->assertJsonPath('settings.jobListLayout', JobListLayout::Cards->value);
     }
 
@@ -197,6 +232,7 @@ class UserSettingsTest extends TestCase
             ->assertJsonPath('email', 'other@bloodbikes.wales')
             ->assertJsonPath('settings.showCompletedJobs', false)
             ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value)
+            ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Newest->value)
             ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value);
     }
 
@@ -267,6 +303,7 @@ class UserSettingsTest extends TestCase
         $fresh = User::query()->findOrFail($user->id);
         $this->assertSame(JobListLayout::Cards, $service->jobListLayout($fresh));
         $this->assertSame(JobListSort::CreatedAt, $service->jobListSort($fresh));
+        $this->assertSame(JobListSortDirection::Newest, $service->jobListSortDirection($fresh));
         $this->assertFalse($service->showCompletedJobs($fresh));
     }
 
@@ -295,6 +332,8 @@ class UserSettingsTest extends TestCase
             'an array for show' => [['showCompletedJobs' => []], 'showCompletedJobs'],
             'unknown sort' => [['jobListSort' => 'priority'], 'jobListSort'],
             'null sort' => [['jobListSort' => null], 'jobListSort'],
+            'unknown direction' => [['jobListSortDirection' => 'asc'], 'jobListSortDirection'],
+            'null direction' => [['jobListSortDirection' => null], 'jobListSortDirection'],
             'unknown layout' => [['jobListLayout' => 'table'], 'jobListLayout'],
             'null layout' => [['jobListLayout' => null], 'jobListLayout'],
         ];

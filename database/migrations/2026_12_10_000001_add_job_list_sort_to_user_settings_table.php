@@ -5,7 +5,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Per-user preferred order for job lists. Absent settings row still means createdAt.
+ * Per-user preferred order for job lists. Absent settings row still means
+ * createdAt, newest first.
  */
 return new class extends Migration
 {
@@ -16,6 +17,7 @@ return new class extends Migration
     {
         Schema::table('user_settings', function (Blueprint $table) {
             $table->string('job_list_sort')->default('createdAt')->after('show_completed_jobs');
+            $table->string('job_list_sort_direction')->default('newest')->after('job_list_sort');
         });
     }
 
@@ -25,7 +27,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('user_settings', function (Blueprint $table) {
-            $table->dropColumn('job_list_sort');
+            $table->dropColumn(['job_list_sort', 'job_list_sort_direction']);
         });
     }
 };
