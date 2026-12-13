@@ -9,6 +9,7 @@ use App\Models\MileageReading;
 use App\Models\OperationalShift;
 use App\Models\Rider;
 use App\Models\User;
+use App\Services\Jobs\DeliveryJobService;
 use App\Services\ThreeRings\Data\Volunteer;
 use App\Services\ThreeRings\Exceptions\ThreeRingsException;
 use App\Services\ThreeRings\ThreeRingsClient;
@@ -66,14 +67,19 @@ final class OperationalShiftService
         $roster = $this->shiftTypes->resolve($volunteer->id, now());
 
         try {
-            $shift = DB::transaction(fn (): OperationalShift => $this->createActiveShift(
-                $actor,
-                $volunteer,
-                $bikeId,
-                $startMileage,
-                $reason,
-                $roster,
-            ));
+            $shift = DB::transaction(function () use ($actor, $volunteer, $bikeId, $startMileage, $reason, $roster): OperationalShift {
+                $shift = $this->createActiveShift(
+                    $actor,
+                    $volunteer,
+                    $bikeId,
+                    $startMileage,
+                    $reason,
+                    $roster,
+                );
+                app(DeliveryJobService::class)->bindPlannedJobsForShift($actor, $shift);
+
+                return $shift;
+            });
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages([
                 'riderId' => ['A rider or bike cannot hold two active shifts at once.'],

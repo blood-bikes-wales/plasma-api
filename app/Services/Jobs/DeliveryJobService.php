@@ -17,6 +17,7 @@ use App\Models\Party;
 use App\Models\Place;
 use App\Models\ServiceArea;
 use App\Models\User;
+use App\Services\Riders\RiderResolver;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -31,7 +32,10 @@ final class DeliveryJobService
     public function __construct(
         private readonly RelayJobStatusAggregator $relayStatus,
         private readonly BloodBikeGroupHandoffSync $bloodBikeGroupHandoffs,
+        private readonly RiderResolver $riders,
     ) {}
+
+    private const string SCHEDULE_ZONE = 'Europe/London';
 
     /**
      * Relations for a list/detail top-level request (relay or soon-to-be flattened single leg).
@@ -47,6 +51,7 @@ final class DeliveryJobService
         'legs.collectionPlace',
         'legs.deliveryPlace',
         'legs.operationalShift.rider',
+        'legs.plannedRider',
         'legs.request.senderParty',
         'legs.request.milkDetail.motherParty',
         'legs.request.serviceAreas',
@@ -60,6 +65,7 @@ final class DeliveryJobService
         'collectionPlace',
         'deliveryPlace',
         'operationalShift.rider',
+        'plannedRider',
         'request.senderParty',
         'request.milkDetail.motherParty',
         'request.contentType',
@@ -158,6 +164,10 @@ final class DeliveryJobService
                 'estimated_collection_at' => $this->parseTimestamp($payload['estimatedCollectionAt'] ?? null),
                 'estimated_delivery_at' => $this->parseTimestamp($payload['estimatedDeliveryAt'] ?? null),
             ]);
+
+            if (array_key_exists('plannedRiderId', $payload) && $payload['plannedRiderId'] !== null) {
+                $leg = $this->setPlannedRider($actor, $leg, $request, (int) $payload['plannedRiderId']);
+            }
 
             Log::info('Delivery job created.', [
                 'job_id' => $leg->id,
@@ -331,8 +341,9 @@ final class DeliveryJobService
                 ->firstOrFail();
 
             $routePoints = $this->routePoints($soleLeg, $payload['rendezvousPoints']);
+            $plannedRiderId = $soleLeg->planned_rider_id;
             $soleLeg->delete();
-            $this->createRelayLegs($actor, $request, $routePoints);
+            $this->createRelayLegs($actor, $request, $routePoints, $plannedRiderId);
 
             Log::info('Delivery job converted to a relay.', [
                 'job_id' => $request->id,
@@ -362,6 +373,7 @@ final class DeliveryJobService
 
             $previousShiftId = $locked->operational_shift_id;
             $shift = $this->lockActiveShift($payload['shiftId']);
+            $this->assertShiftMatchesSchedule($locked, $shift);
 
             $locked->fill([
                 'status' => JobStatus::Allocated,
@@ -597,12 +609,16 @@ final class DeliveryJobService
     /**
      * @param  list<array<string, mixed>>  $routePoints
      */
-    private function createRelayLegs(User $actor, DeliveryRequest $request, array $routePoints): void
-    {
+    private function createRelayLegs(
+        User $actor,
+        DeliveryRequest $request,
+        array $routePoints,
+        ?string $plannedRiderId = null,
+    ): void {
         $legCount = count($routePoints) - 1;
 
         array_map(
-            function (int $index) use ($request, $routePoints): DeliveryLeg {
+            function (int $index) use ($request, $routePoints, $plannedRiderId): DeliveryLeg {
                 $collection = $routePoints[$index];
                 $delivery = $routePoints[$index + 1];
 
@@ -617,6 +633,7 @@ final class DeliveryJobService
                     'collection_place_id' => $collectionPlace->id,
                     'delivery_place_id' => $deliveryPlace->id,
                     'planned_arrival_at' => $this->parseTimestamp($delivery['arrivesAt'] ?? null),
+                    'planned_rider_id' => $index === 0 ? $plannedRiderId : null,
                 ]);
             },
             range(0, $legCount - 1),
@@ -781,6 +798,126 @@ final class DeliveryJobService
                 ),
             ],
         ]);
+    }
+
+    public function scheduleIsFuture(?CarbonInterface $at): bool
+    {
+        return $at !== null && $at->isFuture();
+    }
+
+    public function scheduleIsToday(?CarbonInterface $at): bool
+    {
+        if ($at === null) {
+            return false;
+        }
+
+        return $this->londonDate($at) === $this->londonDate(now());
+    }
+
+    public function scheduleIsAfterToday(?CarbonInterface $at): bool
+    {
+        if ($at === null) {
+            return false;
+        }
+
+        return $this->londonDate($at) > $this->londonDate(now());
+    }
+
+    public function activeShiftForRider(string $riderId): ?OperationalShift
+    {
+        return OperationalShift::query()
+            ->active()
+            ->where('rider_id', $riderId)
+            ->first();
+    }
+
+    /**
+     * Allocate New legs planned for this rider whose collection day is today in London.
+     */
+    public function bindPlannedJobsForShift(User $actor, OperationalShift $shift): void
+    {
+        $legs = DeliveryLeg::query()
+            ->where('planned_rider_id', $shift->rider_id)
+            ->where('status', JobStatus::New)
+            ->whereNull('operational_shift_id')
+            ->with('request')
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($legs as $leg) {
+            if (! $this->scheduleIsToday($leg->request?->scheduled_collection_at)) {
+                continue;
+            }
+
+            $this->allocate($actor, $leg, ['shiftId' => $shift->id]);
+        }
+    }
+
+    public function applyLegStatusToRequest(DeliveryRequest $request): void
+    {
+        if ($request->isRelay()) {
+            $request->status = $this->relayStatus->aggregate($request->legs);
+
+            return;
+        }
+
+        $leg = $request->legs->first();
+        if ($leg !== null) {
+            $request->status = $leg->status;
+        }
+    }
+
+    private function setPlannedRider(
+        User $actor,
+        DeliveryLeg $leg,
+        DeliveryRequest $request,
+        int $externalId,
+    ): DeliveryLeg {
+        if (! $this->scheduleIsFuture($request->scheduled_collection_at)) {
+            throw ValidationException::withMessages([
+                'plannedRiderId' => ['A planned rider needs a collection time in the future.'],
+            ]);
+        }
+
+        $rider = $this->riders->fromExternalId($externalId);
+        $leg->planned_rider_id = $rider->id;
+        $leg->setRelation('plannedRider', $rider);
+        $leg->save();
+
+        if ($leg->status === JobStatus::New && $this->scheduleIsToday($request->scheduled_collection_at)) {
+            $shift = $this->activeShiftForRider($rider->id);
+            if ($shift !== null) {
+                return $this->allocate($actor, $leg, ['shiftId' => $shift->id]);
+            }
+        }
+
+        return $leg;
+    }
+
+    private function assertShiftMatchesSchedule(DeliveryLeg $leg, OperationalShift $shift): void
+    {
+        $scheduled = $leg->request?->scheduled_collection_at;
+
+        if ($this->scheduleIsAfterToday($scheduled)) {
+            throw ValidationException::withMessages([
+                'shiftId' => ['A job scheduled for a later day cannot be allocated to a shift that is open now.'],
+            ]);
+        }
+
+        if ($leg->planned_rider_id !== null
+            && $this->scheduleIsToday($scheduled)
+            && $shift->rider_id !== $leg->planned_rider_id
+        ) {
+            throw ValidationException::withMessages([
+                'shiftId' => ["Allocate this job to the planned rider's active shift."],
+            ]);
+        }
+    }
+
+    private function londonDate(CarbonInterface $at): string
+    {
+        return $at->copy()->timezone(self::SCHEDULE_ZONE)->toDateString();
     }
 
     private function lockActiveShift(string $shiftId): OperationalShift

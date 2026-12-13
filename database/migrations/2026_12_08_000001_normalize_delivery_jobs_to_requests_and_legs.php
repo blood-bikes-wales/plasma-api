@@ -65,6 +65,10 @@ return new class extends Migration
                 ->nullable()
                 ->constrained('operational_shifts')
                 ->nullOnDelete();
+            $table->foreignUuid('planned_rider_id')
+                ->nullable()
+                ->constrained('riders', 'id', 'delivery_legs_planned_rider_fk')
+                ->nullOnDelete();
             $table->timestamp('allocated_at')->nullable();
             $table->boolean('contents_confirmed')->nullable();
             $table->string('receipt_number')->nullable();

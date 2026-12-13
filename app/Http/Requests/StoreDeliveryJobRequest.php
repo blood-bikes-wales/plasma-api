@@ -6,8 +6,11 @@ use App\Enums\JobType;
 use App\Rules\ActiveServiceAreaCode;
 use App\Rules\FutureMilkCollection;
 use App\Rules\UkPhoneNumber;
+use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
+use Throwable;
 
 class StoreDeliveryJobRequest extends FormRequest
 {
@@ -38,6 +41,9 @@ class StoreDeliveryJobRequest extends FormRequest
             'estimatedCollectionAt' => $this->normaliseEstimate($this->input('estimatedCollectionAt')),
             'estimatedDeliveryAt' => $this->normaliseEstimate($this->input('estimatedDeliveryAt')),
             'scheduledCollectionAt' => $this->normaliseEstimate($this->input('scheduledCollectionAt')),
+            'plannedRiderId' => $this->normalisePlannedRiderId(
+                $this->input('plannedRiderId', $this->input('planned_rider_id')),
+            ),
         ]);
     }
 
@@ -116,7 +122,30 @@ class StoreDeliveryJobRequest extends FormRequest
                 'date',
                 ...($jobType === JobType::Milk->value ? [new FutureMilkCollection] : []),
             ],
+            'plannedRiderId' => ['nullable', 'integer', 'min:1'],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            if ($validator->errors()->isNotEmpty()) {
+                return;
+            }
+
+            $planned = $this->input('plannedRiderId');
+            if ($planned === null || $planned === '') {
+                return;
+            }
+
+            $at = $this->input('scheduledCollectionAt');
+            if (! is_string($at) || $at === '' || ! $this->isFutureInstant($at)) {
+                $validator->errors()->add(
+                    'plannedRiderId',
+                    'A planned rider needs a collection time in the future.',
+                );
+            }
+        });
     }
 
     /**
@@ -137,6 +166,8 @@ class StoreDeliveryJobRequest extends FormRequest
             'isBereavement.declined' => 'Bereavement can only be recorded for milk jobs.',
             'mother.prohibited' => "A mother's contact can only be recorded for milk jobs.",
             'scheduledCollectionAt.date' => 'Enter a valid collection date and time.',
+            'plannedRiderId.integer' => 'Choose a rider from the directory.',
+            'plannedRiderId.min' => 'Choose a rider from the directory.',
             'mother.name.required' => "Enter the mother's name.",
             'mother.phone.required' => "Enter the mother's phone number.",
             'collection.placeId.required' => 'Collection location must include a Google Place ID.',
@@ -282,5 +313,34 @@ class StoreDeliveryJobRequest extends FormRequest
         $value = trim($value);
 
         return $value === '' ? null : $value;
+    }
+
+    private function normalisePlannedRiderId(mixed $value): mixed
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (is_string($value)) {
+            $value = trim($value);
+            if ($value === '') {
+                return null;
+            }
+        }
+
+        if (is_numeric($value)) {
+            return (int) $value;
+        }
+
+        return $value;
+    }
+
+    private function isFutureInstant(string $value): bool
+    {
+        try {
+            return Carbon::parse($value)->isFuture();
+        } catch (Throwable) {
+            return false;
+        }
     }
 }
