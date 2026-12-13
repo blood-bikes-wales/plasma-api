@@ -10,6 +10,7 @@ use App\Models\JobContentType;
 use App\Models\OperationalShift;
 use App\Models\Place;
 use App\Models\User;
+use App\Rules\UkPhoneNumber;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -74,7 +75,7 @@ class CreateDeliveryJobTest extends TestCase
             ->assertJsonPath('status', JobStatus::New->value)
             ->assertJsonPath('reference', 'JB-0001')
             ->assertJsonPath('sender.name', 'Dr Patel')
-            ->assertJsonPath('sender.phone', '029 2074 7747')
+            ->assertJsonPath('sender.phone', '02920747747')
             ->assertJsonPath('sender.organisation', 'University Hospital of Wales')
             ->assertJsonPath('collection.placeId', 'ChIJCollectionPlaceId0001')
             ->assertJsonPath('collection.address', 'University Hospital of Wales, Cardiff CF14 4XW')
@@ -364,12 +365,12 @@ class CreateDeliveryJobTest extends TestCase
             ->postJson('/api/jobs', $this->milkPayload())
             ->assertCreated()
             ->assertJsonPath('mother.name', 'Megan Evans')
-            ->assertJsonPath('mother.phone', '07700 900101')
-            ->assertJsonPath('mother.secondaryPhone', '029 2018 0000');
+            ->assertJsonPath('mother.phone', '07700900101')
+            ->assertJsonPath('mother.secondaryPhone', '02920180000');
 
         $this->assertDatabaseHas('parties', [
             'name' => 'Megan Evans',
-            'phone' => '07700 900101',
+            'phone' => '07700900101',
         ]);
     }
 
@@ -384,7 +385,7 @@ class CreateDeliveryJobTest extends TestCase
         $this->withToken('valid-token')
             ->postJson('/api/jobs', $payload)
             ->assertCreated()
-            ->assertJsonPath('mother.phone', '07700 900101')
+            ->assertJsonPath('mother.phone', '07700900101')
             ->assertJsonPath('mother.secondaryPhone', null);
 
         foreach ([null, '', '   '] as $blank) {
@@ -753,8 +754,8 @@ class CreateDeliveryJobTest extends TestCase
         $this->withToken('valid-token')
             ->postJson('/api/jobs', $payload)
             ->assertCreated()
-            ->assertJsonPath('mother.phone', trim($phone))
-            ->assertJsonPath('mother.secondaryPhone', trim($phone));
+            ->assertJsonPath('mother.phone', UkPhoneNumber::canonical($phone))
+            ->assertJsonPath('mother.secondaryPhone', UkPhoneNumber::canonical($phone));
     }
 
     #[DataProvider('invalidNonBlankPhoneProvider')]
@@ -1152,7 +1153,7 @@ class CreateDeliveryJobTest extends TestCase
     }
 
     #[DataProvider('validPhoneProvider')]
-    public function test_valid_uk_phone_numbers_are_accepted_as_typed(string $phone): void
+    public function test_valid_uk_phone_numbers_are_stored_without_spaces(string $phone): void
     {
         $this->fakeDirectory($this->volunteer('Controller'));
         $this->mockVerifiedClaims();
@@ -1163,7 +1164,7 @@ class CreateDeliveryJobTest extends TestCase
         $this->withToken('valid-token')
             ->postJson('/api/jobs', $payload)
             ->assertCreated()
-            ->assertJsonPath('sender.phone', trim($phone));
+            ->assertJsonPath('sender.phone', UkPhoneNumber::canonical($phone));
     }
 
     #[DataProvider('invalidPhoneProvider')]

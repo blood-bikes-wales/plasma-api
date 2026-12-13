@@ -9,6 +9,7 @@ use App\Models\DeliveryRequest;
 use App\Models\JobContentType;
 use App\Models\OperationalShift;
 use App\Models\Place;
+use App\Rules\UkPhoneNumber;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\Concerns\SeedsServiceAreas;
@@ -86,7 +87,7 @@ class UpdateDeliveryJobTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('sender.name', 'Taylor James')
-            ->assertJsonPath('sender.phone', '01632 960101')
+            ->assertJsonPath('sender.phone', '01632960101')
             ->assertJsonPath('sender.organisation', 'NHS switchboard')
             ->assertJsonPath('contents', 'Medical samples')
             ->assertJsonPath('serviceAreas', ['NW'])
@@ -133,7 +134,7 @@ class UpdateDeliveryJobTest extends TestCase
             ->assertJsonPath('sender.organisation', null)
             ->assertJsonPath('scheduledCollectionAt', null)
             ->assertJsonPath('collection.notes', null)
-            ->assertJsonPath('sender.phone', $beforePhone)
+            ->assertJsonPath('sender.phone', UkPhoneNumber::canonical($beforePhone))
             ->assertJsonPath('contents', 'Blood samples');
     }
 

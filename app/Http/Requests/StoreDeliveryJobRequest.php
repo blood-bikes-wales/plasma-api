@@ -224,7 +224,7 @@ class StoreDeliveryJobRequest extends FormRequest
 
         return [
             'name' => $sender['name'] ?? null,
-            'phone' => $sender['phone'] ?? $sender['contactNumber'] ?? $sender['contact_number'] ?? null,
+            'phone' => UkPhoneNumber::forStorage($sender['phone'] ?? $sender['contactNumber'] ?? $sender['contact_number'] ?? null),
             'organisation' => $sender['organisation'] ?? $sender['organization'] ?? null,
         ];
     }
@@ -240,8 +240,8 @@ class StoreDeliveryJobRequest extends FormRequest
 
         return [
             'name' => $mother['name'] ?? null,
-            'phone' => $mother['phone'] ?? null,
-            'secondaryPhone' => $mother['secondaryPhone'] ?? $mother['secondary_phone'] ?? null,
+            'phone' => UkPhoneNumber::forStorage($mother['phone'] ?? null),
+            'secondaryPhone' => UkPhoneNumber::forStorage($mother['secondaryPhone'] ?? $mother['secondary_phone'] ?? null),
         ];
     }
 

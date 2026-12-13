@@ -394,10 +394,12 @@ class UpdateDeliveryJobRequest extends FormRequest
         if (array_key_exists('sender', $details) && is_array($details['sender'])) {
             $normalised['sender'] = [
                 'name' => $details['sender']['name'] ?? null,
-                'phone' => $details['sender']['phone']
+                'phone' => UkPhoneNumber::forStorage(
+                    $details['sender']['phone']
                     ?? $details['sender']['contactNumber']
                     ?? $details['sender']['contact_number']
-                    ?? null,
+                    ?? null
+                ),
                 'organisation' => $details['sender']['organisation']
                     ?? $details['sender']['organization']
                     ?? null,
@@ -409,8 +411,8 @@ class UpdateDeliveryJobRequest extends FormRequest
             if (is_array($mother)) {
                 $normalised['mother'] = [
                     'name' => $mother['name'] ?? null,
-                    'phone' => $mother['phone'] ?? null,
-                    'secondaryPhone' => $mother['secondaryPhone'] ?? $mother['secondary_phone'] ?? null,
+                    'phone' => UkPhoneNumber::forStorage($mother['phone'] ?? null),
+                    'secondaryPhone' => UkPhoneNumber::forStorage($mother['secondaryPhone'] ?? $mother['secondary_phone'] ?? null),
                 ];
             }
         }
