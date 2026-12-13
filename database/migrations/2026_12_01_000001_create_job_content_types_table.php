@@ -17,13 +17,16 @@ return new class extends Migration
      * @var list<string>
      */
     private const array STARTER_CONTENTS = [
-        'Blood samples',
+        'Samples - Bloods',
+        'Samples - Other',
+        'Medication - Prescriptions',
+        'Medication - Others',
+        'Notes',
+        'Medical Equipment - Reagents',
+        'Whole Blood',
+        'Medical Equipment - Other',
         'Milk',
-        'Platelets',
-        'Plasma',
-        'Urgent medication',
-        'Documents',
-        'Equipment',
+        'Other',
     ];
 
     public function up(): void

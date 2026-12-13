@@ -10,7 +10,8 @@ use Illuminate\Database\Seeder;
  * existing environments; this keeps `db:seed` (local, fresh databases) in step.
  * Idempotent: an existing entry (any case) is left alone, so trustee edits survive.
  *
- * The list is a proposal and must be confirmed before release.
+ * Confirmed starter list from PLM-58. "Other" is the only entry that
+ * requires a free-text description on the job.
  */
 class JobContentTypeSeeder extends Seeder
 {
@@ -18,13 +19,16 @@ class JobContentTypeSeeder extends Seeder
      * @var list<string>
      */
     public const array CONTENTS = [
-        'Blood samples',
+        'Samples - Bloods',
+        'Samples - Other',
+        'Medication - Prescriptions',
+        'Medication - Others',
+        'Notes',
+        'Medical Equipment - Reagents',
+        'Whole Blood',
+        'Medical Equipment - Other',
         'Milk',
-        'Platelets',
-        'Plasma',
-        'Urgent medication',
-        'Documents',
-        'Equipment',
+        'Other',
     ];
 
     public function run(): void

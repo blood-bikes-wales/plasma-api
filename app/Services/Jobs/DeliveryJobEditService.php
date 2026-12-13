@@ -16,6 +16,7 @@ use App\Models\ServiceArea;
 use App\Models\User;
 use App\Rules\FutureMilkCollection;
 use App\Services\Riders\RiderResolver;
+use App\Support\OtherContents;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -78,6 +79,7 @@ final class DeliveryJobEditService
                 'jobType' => $request->job_type->value,
                 'isBereavement' => $request->is_bereavement,
                 'contents' => $request->content_label_snapshot,
+                'otherContents' => $request->other_contents,
                 'contentTypeId' => $request->content_type_id,
                 'scheduledCollectionAt' => $this->iso($request->scheduled_collection_at),
                 'updatedAt' => $this->iso($request->updated_at),
@@ -147,6 +149,7 @@ final class DeliveryJobEditService
 
             $changes = [];
             $this->applyJobDetails($lockedRequest, $payload['jobDetails'] ?? null, $changes);
+            $this->syncOtherContents($lockedRequest, $payload['jobDetails'] ?? null, $changes);
             $this->applyStops($lockedRequest, $targetLeg, $payload, $changes);
             if (array_key_exists('plannedRiderId', $payload)) {
                 $this->applyPlannedRider($lockedRequest, $targetLeg, $payload['plannedRiderId'], $changes);
@@ -448,6 +451,36 @@ final class DeliveryJobEditService
 
         $request->content_type_id = $contentTypeId;
         $request->content_label_snapshot = $contents;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $details
+     * @param  list<array{field: string, previous: mixed, next: mixed}>  $changes
+     */
+    private function syncOtherContents(DeliveryRequest $request, ?array $details, array &$changes): void
+    {
+        $isOther = OtherContents::isOtherName($request->content_label_snapshot);
+        $incomingSet = is_array($details) && array_key_exists('otherContents', $details);
+        $incoming = $incomingSet ? OtherContents::normalise($details['otherContents']) : null;
+
+        if (! $isOther && $incomingSet && $incoming !== null) {
+            throw ValidationException::withMessages([
+                'jobDetails.otherContents' => ['A description is only for the Other contents entry.'],
+            ]);
+        }
+
+        $next = $isOther
+            ? ($incomingSet ? $incoming : OtherContents::normalise($request->other_contents))
+            : null;
+
+        if ($isOther && $next === null) {
+            throw ValidationException::withMessages([
+                'jobDetails.otherContents' => ['Describe the other contents.'],
+            ]);
+        }
+
+        $this->recordChange($changes, 'otherContents', $request->other_contents, $next);
+        $request->other_contents = $next;
     }
 
     /**

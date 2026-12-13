@@ -18,6 +18,7 @@ use App\Models\Place;
 use App\Models\ServiceArea;
 use App\Models\User;
 use App\Services\Riders\RiderResolver;
+use App\Support\OtherContents;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -99,6 +100,9 @@ final class DeliveryJobService
             ]);
 
             $contents = (string) $payload['contents'];
+            $otherContents = OtherContents::isOtherName($contents)
+                ? OtherContents::normalise($payload['otherContents'] ?? null)
+                : null;
             $contentTypeId = JobContentType::query()
                 ->where('name', $contents)
                 ->value('id');
@@ -115,6 +119,7 @@ final class DeliveryJobService
                 'sender_party_id' => $senderParty->id,
                 'content_type_id' => $contentTypeId,
                 'content_label_snapshot' => $contents,
+                'other_contents' => $otherContents,
                 'scheduled_collection_at' => $this->parseTimestamp($payload['scheduledCollectionAt'] ?? null),
                 'created_by_user_id' => $actor->id,
             ]);

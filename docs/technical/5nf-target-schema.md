@@ -63,6 +63,7 @@ Predicate: *one clinical/transport request*.
 | `sender_party_id` | uuid FK → `parties` | NO | |
 | `content_type_id` | uuid FK → `job_content_types` | YES | Set when created from catalog |
 | `content_label_snapshot` | text | NO | Immutable label at create (replaces `contents`) |
+| `other_contents` | text | YES | Required description when the catalog name is exactly `Other`; null otherwise |
 | `scheduled_collection_at` | timestamp | YES | Shared across all legs |
 | `created_by_user_id` | uuid FK → `users` | NO | |
 | `created_at` / `updated_at` | timestamp | YES | |

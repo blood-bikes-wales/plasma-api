@@ -8,6 +8,7 @@ use App\Models\DeliveryRequest;
 use App\Rules\ActiveServiceAreaCode;
 use App\Rules\UkPhoneNumber;
 use App\Services\Jobs\DeliveryJobService;
+use App\Support\OtherContents;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -114,6 +115,23 @@ class UpdateDeliveryJobRequest extends FormRequest
             ) {
                 $validator->errors()->add('job', 'Send at least one editable group.');
             }
+
+            $details = $this->arrayOrNull($this->input('jobDetails')) ?? [];
+            $contents = is_string($details['contents'] ?? null)
+                ? $details['contents']
+                : (string) ($this->currentContents() ?? '');
+            $other = array_key_exists('otherContents', $details)
+                ? OtherContents::normalise($details['otherContents'])
+                : OtherContents::normalise($this->currentOtherContents());
+            if (OtherContents::isOtherName($contents) && $other === null) {
+                $validator->errors()->add('jobDetails.otherContents', 'Describe the other contents.');
+            }
+            if (! OtherContents::isOtherName($contents) && array_key_exists('otherContents', $details) && $other !== null) {
+                $validator->errors()->add(
+                    'jobDetails.otherContents',
+                    'A description is only for the Other contents entry.',
+                );
+            }
         });
     }
 
@@ -126,6 +144,7 @@ class UpdateDeliveryJobRequest extends FormRequest
             'revision.required' => 'Send the job revision from the last load.',
             'plannedRiderId.integer' => 'Choose a rider from the directory.',
             'plannedRiderId.min' => 'Choose a rider from the directory.',
+            'jobDetails.otherContents.max' => 'Description must be 500 characters or fewer.',
             'contents.exists' => 'Choose the contents from the list.',
             'jobDetails.milkMillilitres.prohibited' => 'Milk quantity can only be recorded for milk jobs.',
             'jobDetails.isBereavement.declined' => 'Bereavement can only be recorded for milk jobs.',
@@ -181,6 +200,10 @@ class UpdateDeliveryJobRequest extends FormRequest
             $rules['jobDetails.mother.name'] = ['nullable', 'string', 'max:255'];
             $rules['jobDetails.mother.phone'] = ['nullable', 'string', 'max:50', new UkPhoneNumber];
             $rules['jobDetails.mother.secondaryPhone'] = ['nullable', 'string', 'max:50', new UkPhoneNumber];
+        }
+
+        if ($has('otherContents')) {
+            $rules['jobDetails.otherContents'] = ['nullable', 'string', 'max:500'];
         }
 
         if ($has('contents')) {
@@ -328,6 +351,16 @@ class UpdateDeliveryJobRequest extends FormRequest
         return $job->request?->content_label_snapshot;
     }
 
+    private function currentOtherContents(): ?string
+    {
+        $job = $this->resolvedJob();
+        if ($job instanceof DeliveryRequest) {
+            return $job->other_contents;
+        }
+
+        return $job->request?->other_contents;
+    }
+
     private function effectiveJobType(?DeliveryRequest $request): string
     {
         $details = $this->arrayOrNull($this->input('jobDetails')) ?? [];
@@ -390,6 +423,13 @@ class UpdateDeliveryJobRequest extends FormRequest
                     $areas,
                 );
             }
+        }
+
+        if (array_key_exists('otherContents', $details) || array_key_exists('other_contents', $details)) {
+            $value = array_key_exists('otherContents', $details)
+                ? $details['otherContents']
+                : $details['other_contents'];
+            $normalised['otherContents'] = OtherContents::normalise($value);
         }
 
         if (array_key_exists('scheduledCollectionAt', $details) || array_key_exists('scheduled_collection_at', $details)) {

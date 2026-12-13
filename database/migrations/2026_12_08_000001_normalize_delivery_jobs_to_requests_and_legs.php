@@ -32,6 +32,7 @@ return new class extends Migration
                 ->constrained('job_content_types')
                 ->nullOnDelete();
             $table->text('content_label_snapshot');
+            $table->text('other_contents')->nullable();
             $table->timestamp('scheduled_collection_at')->nullable();
             $table->foreignUuid('created_by_user_id')->constrained('users')->restrictOnDelete();
             $table->timestamps();

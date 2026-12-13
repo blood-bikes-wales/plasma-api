@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'sender_party_id',
     'content_type_id',
     'content_label_snapshot',
+    'other_contents',
     'scheduled_collection_at',
     'created_by_user_id',
 ])]
