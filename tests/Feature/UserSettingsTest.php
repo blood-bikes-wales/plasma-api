@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\FontScale;
 use App\Enums\JobListLayout;
 use App\Enums\JobListSort;
 use App\Enums\JobListSortDirection;
@@ -41,7 +42,8 @@ class UserSettingsTest extends TestCase
             ->assertJsonPath('settings.showCompletedJobs', false)
             ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value)
             ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Newest->value)
-            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value);
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value)
+            ->assertJsonPath('settings.fontScale', FontScale::Default->value);
 
         $this->assertSame(0, UserSetting::query()->count());
     }
@@ -59,7 +61,8 @@ class UserSettingsTest extends TestCase
             ->assertJsonPath('settings.showCompletedJobs', true)
             ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value)
             ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Newest->value)
-            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value);
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value)
+            ->assertJsonPath('settings.fontScale', FontScale::Default->value);
 
         $this->withToken('valid-token')
             ->getJson('/api/me')
@@ -89,7 +92,8 @@ class UserSettingsTest extends TestCase
             ->assertJsonPath('settings.jobListSort', JobListSort::UpdatedAt->value)
             ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Newest->value)
             ->assertJsonPath('settings.showCompletedJobs', false)
-            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value);
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value)
+            ->assertJsonPath('settings.fontScale', FontScale::Default->value);
 
         $this->withToken('valid-token')
             ->patchJson('/api/me', ['showCompletedJobs' => true])
@@ -117,7 +121,8 @@ class UserSettingsTest extends TestCase
             ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Oldest->value)
             ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value)
             ->assertJsonPath('settings.showCompletedJobs', false)
-            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value);
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value)
+            ->assertJsonPath('settings.fontScale', FontScale::Default->value);
 
         $this->withToken('valid-token')
             ->patchJson('/api/me', ['jobListSort' => JobListSort::UpdatedAt->value])
@@ -145,7 +150,8 @@ class UserSettingsTest extends TestCase
             ->assertJsonPath('settings.jobListLayout', JobListLayout::Cards->value)
             ->assertJsonPath('settings.showCompletedJobs', false)
             ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value)
-            ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Newest->value);
+            ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Newest->value)
+            ->assertJsonPath('settings.fontScale', FontScale::Default->value);
 
         $this->withToken('valid-token')
             ->patchJson('/api/me', ['jobListSort' => JobListSort::UpdatedAt->value])
@@ -162,6 +168,35 @@ class UserSettingsTest extends TestCase
         $this->assertSame(1, UserSetting::query()->count());
     }
 
+    public function test_patching_me_saves_font_scale_independently(): void
+    {
+        $this->fakeDirectory([$this->volunteer('Controller')]);
+        $this->mockVerifiedClaims();
+
+        $this->withToken('valid-token')
+            ->patchJson('/api/me', ['fontScale' => FontScale::Large->value])
+            ->assertOk()
+            ->assertJsonPath('settings.fontScale', FontScale::Large->value)
+            ->assertJsonPath('settings.showCompletedJobs', false)
+            ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value)
+            ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Newest->value)
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value);
+
+        $this->withToken('valid-token')
+            ->patchJson('/api/me', ['jobListLayout' => JobListLayout::Cards->value])
+            ->assertOk()
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::Cards->value)
+            ->assertJsonPath('settings.fontScale', FontScale::Large->value);
+
+        $this->withToken('valid-token')
+            ->patchJson('/api/me', ['fontScale' => FontScale::ExtraLarge->value])
+            ->assertOk()
+            ->assertJsonPath('settings.fontScale', FontScale::ExtraLarge->value)
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::Cards->value);
+
+        $this->assertSame(1, UserSetting::query()->count());
+    }
+
     public function test_patching_me_can_send_all_settings_at_once(): void
     {
         $this->fakeDirectory([$this->volunteer('Controller')]);
@@ -173,12 +208,14 @@ class UserSettingsTest extends TestCase
                 'jobListSort' => JobListSort::UpdatedAt->value,
                 'jobListSortDirection' => JobListSortDirection::Oldest->value,
                 'jobListLayout' => JobListLayout::Cards->value,
+                'fontScale' => FontScale::Small->value,
             ])
             ->assertOk()
             ->assertJsonPath('settings.showCompletedJobs', true)
             ->assertJsonPath('settings.jobListSort', JobListSort::UpdatedAt->value)
             ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Oldest->value)
-            ->assertJsonPath('settings.jobListLayout', JobListLayout::Cards->value);
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::Cards->value)
+            ->assertJsonPath('settings.fontScale', FontScale::Small->value);
     }
 
     public function test_patching_me_only_changes_the_signed_in_user(): void
@@ -233,7 +270,8 @@ class UserSettingsTest extends TestCase
             ->assertJsonPath('settings.showCompletedJobs', false)
             ->assertJsonPath('settings.jobListSort', JobListSort::CreatedAt->value)
             ->assertJsonPath('settings.jobListSortDirection', JobListSortDirection::Newest->value)
-            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value);
+            ->assertJsonPath('settings.jobListLayout', JobListLayout::List->value)
+            ->assertJsonPath('settings.fontScale', FontScale::Default->value);
     }
 
     #[DataProvider('everyRole')]
@@ -243,9 +281,9 @@ class UserSettingsTest extends TestCase
         $this->mockVerifiedClaims();
 
         $this->withToken('valid-token')
-            ->patchJson('/api/me', ['jobListLayout' => JobListLayout::Cards->value])
+            ->patchJson('/api/me', ['fontScale' => FontScale::Large->value])
             ->assertOk()
-            ->assertJsonPath('settings.jobListLayout', JobListLayout::Cards->value);
+            ->assertJsonPath('settings.fontScale', FontScale::Large->value);
     }
 
     public function test_a_signed_in_user_with_no_roles_can_read_and_change_their_own_setting(): void
@@ -305,6 +343,22 @@ class UserSettingsTest extends TestCase
         $this->assertSame(JobListSort::CreatedAt, $service->jobListSort($fresh));
         $this->assertSame(JobListSortDirection::Newest, $service->jobListSortDirection($fresh));
         $this->assertFalse($service->showCompletedJobs($fresh));
+        $this->assertSame(FontScale::Default, $service->fontScale($fresh));
+    }
+
+    public function test_a_first_write_of_font_scale_does_not_clobber_other_defaults(): void
+    {
+        $user = User::factory()->create();
+        $service = app(UserSettingsService::class);
+
+        $service->update($user, ['font_scale' => FontScale::ExtraLarge->value]);
+
+        $fresh = User::query()->findOrFail($user->id);
+        $this->assertSame(FontScale::ExtraLarge, $service->fontScale($fresh));
+        $this->assertSame(JobListLayout::List, $service->jobListLayout($fresh));
+        $this->assertSame(JobListSort::CreatedAt, $service->jobListSort($fresh));
+        $this->assertSame(JobListSortDirection::Newest, $service->jobListSortDirection($fresh));
+        $this->assertFalse($service->showCompletedJobs($fresh));
     }
 
     /**
@@ -336,6 +390,8 @@ class UserSettingsTest extends TestCase
             'null direction' => [['jobListSortDirection' => null], 'jobListSortDirection'],
             'unknown layout' => [['jobListLayout' => 'table'], 'jobListLayout'],
             'null layout' => [['jobListLayout' => null], 'jobListLayout'],
+            'unknown font scale' => [['fontScale' => 'huge'], 'fontScale'],
+            'null font scale' => [['fontScale' => null], 'fontScale'],
         ];
     }
 }

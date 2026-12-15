@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\FontScale;
 use App\Enums\JobListLayout;
 use App\Enums\JobListSort;
 use App\Enums\JobListSortDirection;
@@ -26,10 +27,11 @@ class UpdateMeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'showCompletedJobs' => ['required_without_all:jobListSort,jobListLayout,jobListSortDirection', 'boolean'],
-            'jobListSort' => ['required_without_all:showCompletedJobs,jobListLayout,jobListSortDirection', Rule::enum(JobListSort::class)],
-            'jobListSortDirection' => ['required_without_all:showCompletedJobs,jobListSort,jobListLayout', Rule::enum(JobListSortDirection::class)],
-            'jobListLayout' => ['required_without_all:showCompletedJobs,jobListSort,jobListSortDirection', Rule::enum(JobListLayout::class)],
+            'showCompletedJobs' => ['required_without_all:jobListSort,jobListLayout,jobListSortDirection,fontScale', 'boolean'],
+            'jobListSort' => ['required_without_all:showCompletedJobs,jobListLayout,jobListSortDirection,fontScale', Rule::enum(JobListSort::class)],
+            'jobListSortDirection' => ['required_without_all:showCompletedJobs,jobListSort,jobListLayout,fontScale', Rule::enum(JobListSortDirection::class)],
+            'jobListLayout' => ['required_without_all:showCompletedJobs,jobListSort,jobListSortDirection,fontScale', Rule::enum(JobListLayout::class)],
+            'fontScale' => ['required_without_all:showCompletedJobs,jobListSort,jobListSortDirection,jobListLayout', Rule::enum(FontScale::class)],
         ];
     }
 
@@ -39,10 +41,11 @@ class UpdateMeRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'showCompletedJobs.required_without_all' => 'Send showCompletedJobs, jobListSort, jobListSortDirection or jobListLayout to change.',
-            'jobListSort.required_without_all' => 'Send showCompletedJobs, jobListSort, jobListSortDirection or jobListLayout to change.',
-            'jobListSortDirection.required_without_all' => 'Send showCompletedJobs, jobListSort, jobListSortDirection or jobListLayout to change.',
-            'jobListLayout.required_without_all' => 'Send showCompletedJobs, jobListSort, jobListSortDirection or jobListLayout to change.',
+            'showCompletedJobs.required_without_all' => 'Send showCompletedJobs, jobListSort, jobListSortDirection, jobListLayout or fontScale to change.',
+            'jobListSort.required_without_all' => 'Send showCompletedJobs, jobListSort, jobListSortDirection, jobListLayout or fontScale to change.',
+            'jobListSortDirection.required_without_all' => 'Send showCompletedJobs, jobListSort, jobListSortDirection, jobListLayout or fontScale to change.',
+            'jobListLayout.required_without_all' => 'Send showCompletedJobs, jobListSort, jobListSortDirection, jobListLayout or fontScale to change.',
+            'fontScale.required_without_all' => 'Send showCompletedJobs, jobListSort, jobListSortDirection, jobListLayout or fontScale to change.',
         ];
     }
 }

@@ -93,8 +93,8 @@ Do not document routes that are not registered.
 |--------|------|------|----------|
 | GET | `/up` | none | Health |
 | GET | `/api/` | none | `{ "name": <app.name> }` |
-| GET | `/api/me` | `auth.google` | Authenticated user JSON with `roles` array (no `is_admin` field) and `settings: { showCompletedJobs, jobListSort, jobListSortDirection, jobListLayout }` (defaults `false` / `createdAt` / `newest` / `list` until the user saves) |
-| PATCH | `/api/me` | `auth.google` (any signed-in user, no role needed) | Change the caller's own settings; body may include `showCompletedJobs: boolean`, `jobListSort: "createdAt"|"updatedAt"`, `jobListSortDirection: "newest"|"oldest"`, and/or `jobListLayout: "list"|"cards"` (at least one required, 422 otherwise); returns the updated profile |
+| GET | `/api/me` | `auth.google` | Authenticated user JSON with `roles` array (no `is_admin` field) and `settings: { showCompletedJobs, jobListSort, jobListSortDirection, jobListLayout, fontScale }` (defaults `false` / `createdAt` / `newest` / `list` / `default` until the user saves) |
+| PATCH | `/api/me` | `auth.google` (any signed-in user, no role needed) | Change the caller's own settings; body may include `showCompletedJobs: boolean`, `jobListSort: "createdAt"|"updatedAt"`, `jobListSortDirection: "newest"|"oldest"`, `jobListLayout: "list"|"cards"`, and/or `fontScale: "small"|"default"|"large"|"extraLarge"` (at least one required, 422 otherwise); returns the updated profile |
 | GET | `/api/shifts/active` | `auth.google` + any Plasma role | `{ "data": [ ActiveShift, … ] }` camelCase including `shiftType`, `rosterStartsAt`, `rosterEndsAt` (Three Rings snapshot from logon; not re-fetched) |
 | GET | `/api/bikes` | `auth.google` + controller or trustee (`view-bikes`) | `{ "data": [ { id, registration, area, status, lastRecordedMileage, purchasedAt? } ] }` — active bikes for shift logon; optional `status` / `area` query filters require `manage-bikes` |
 | POST | `/api/bikes` | `auth.google` + controller or trustee (`manage-bikes`; admin via hierarchy) | Create bike; body `{ registration, area, lastRecordedMileage, purchasedAt? }`; 201 |

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\FontScale;
 use App\Enums\JobListLayout;
 use App\Enums\JobListSort;
 use App\Enums\JobListSortDirection;
@@ -52,7 +53,7 @@ class MeController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        /** @var array{show_completed_jobs?: bool, job_list_sort?: string, job_list_sort_direction?: string, job_list_layout?: string} $changes */
+        /** @var array{show_completed_jobs?: bool, job_list_sort?: string, job_list_sort_direction?: string, job_list_layout?: string, font_scale?: string} $changes */
         $changes = [];
 
         if ($request->exists('showCompletedJobs')) {
@@ -69,6 +70,10 @@ class MeController extends Controller
 
         if ($request->exists('jobListLayout')) {
             $changes['job_list_layout'] = $request->enum('jobListLayout', JobListLayout::class)->value;
+        }
+
+        if ($request->exists('fontScale')) {
+            $changes['font_scale'] = $request->enum('fontScale', FontScale::class)->value;
         }
 
         $this->settings->update($user, $changes);

@@ -2,6 +2,7 @@
 
 namespace App\Services\Users;
 
+use App\Enums\FontScale;
 use App\Enums\JobListLayout;
 use App\Enums\JobListSort;
 use App\Enums\JobListSortDirection;
@@ -45,6 +46,14 @@ final class UserSettingsService
     }
 
     /**
+     * Preferred UI text size. No settings row means default.
+     */
+    public function fontScale(User $user): FontScale
+    {
+        return $user->settings?->font_scale ?? FontScale::Default;
+    }
+
+    /**
      * Change the caller's own settings. One INSERT ... ON CONFLICT (user_id) DO UPDATE, so two
      * first writes racing each other cannot hit the unique index and fail; the loser just
      * updates. upsert() skips model events, so the uuid is generated here (the row keeps its
@@ -53,7 +62,7 @@ final class UserSettingsService
      * Only columns present in `$changes` are updated on conflict; missing keys use defaults
      * on insert so a first write of one setting does not wipe the others.
      *
-     * @param  array{show_completed_jobs?: bool, job_list_sort?: string, job_list_sort_direction?: string, job_list_layout?: string}  $changes
+     * @param  array{show_completed_jobs?: bool, job_list_sort?: string, job_list_sort_direction?: string, job_list_layout?: string, font_scale?: string}  $changes
      */
     public function update(User $user, array $changes): void
     {
@@ -70,6 +79,7 @@ final class UserSettingsService
             'job_list_sort' => $changes['job_list_sort'] ?? JobListSort::CreatedAt->value,
             'job_list_sort_direction' => $changes['job_list_sort_direction'] ?? JobListSortDirection::Newest->value,
             'job_list_layout' => $changes['job_list_layout'] ?? JobListLayout::List->value,
+            'font_scale' => $changes['font_scale'] ?? FontScale::Default->value,
             'created_at' => $now,
             'updated_at' => $now,
         ];
@@ -86,6 +96,9 @@ final class UserSettingsService
         }
         if (array_key_exists('job_list_layout', $changes)) {
             $updateColumns[] = 'job_list_layout';
+        }
+        if (array_key_exists('font_scale', $changes)) {
+            $updateColumns[] = 'font_scale';
         }
 
         UserSetting::query()->upsert([$row], ['user_id'], $updateColumns);

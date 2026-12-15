@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\FontScale;
 use App\Enums\JobListLayout;
 use App\Enums\JobListSort;
 use App\Enums\JobListSortDirection;
@@ -42,6 +43,7 @@ class MeResource extends JsonResource
                 'jobListSort' => ($this->settings?->job_list_sort ?? JobListSort::CreatedAt)->value,
                 'jobListSortDirection' => ($this->settings?->job_list_sort_direction ?? JobListSortDirection::Newest)->value,
                 'jobListLayout' => ($this->settings?->job_list_layout ?? JobListLayout::List)->value,
+                'fontScale' => ($this->settings?->font_scale ?? FontScale::Default)->value,
             ],
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

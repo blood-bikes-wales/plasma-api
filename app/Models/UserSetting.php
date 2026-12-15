@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\FontScale;
 use App\Enums\JobListLayout;
 use App\Enums\JobListSort;
 use App\Enums\JobListSortDirection;
@@ -19,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'job_list_sort',
     'job_list_sort_direction',
     'job_list_layout',
+    'font_scale',
 ])]
 class UserSetting extends Model
 {
@@ -34,6 +36,7 @@ class UserSetting extends Model
         'job_list_sort' => 'createdAt',
         'job_list_sort_direction' => 'newest',
         'job_list_layout' => 'list',
+        'font_scale' => 'default',
     ];
 
     /**
@@ -46,6 +49,7 @@ class UserSetting extends Model
             'job_list_sort' => JobListSort::class,
             'job_list_sort_direction' => JobListSortDirection::class,
             'job_list_layout' => JobListLayout::class,
+            'font_scale' => FontScale::class,
         ];
     }
 
