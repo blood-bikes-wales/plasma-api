@@ -46,7 +46,8 @@ final class CapabilityMatrix
             ],
             Capability::ManagePostcodeAreas,
             Capability::ManageJobContents,
-            Capability::ManageBloodBikeGroups => [
+            Capability::ManageBloodBikeGroups,
+            Capability::ManageScheduledJobs => [
                 Role::Trustee,
             ],
         };

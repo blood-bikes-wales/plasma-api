@@ -78,6 +78,7 @@ Local bypass: `AUTH_DISABLED` only when `APP_ENV` is `local` or `testing`.
 - `app/Services/Shifts/ShiftTypeResolver.php` — read-only Three Rings lookup of the rider's shift type at logon
 - `app/Services/Jobs/DeliveryJobService.php` — create, relay, allocate/collect/deliver/cancel; list active and completed top-level jobs
 - `app/Services/Jobs/RelayJobStatusAggregator.php` — derive request (relay) status from leg progress
+- `app/Services/ScheduledJobs/ScheduledJobScheduleService.php` — CRUD for recurring run templates (PLM-46); trustee/admin only, never a controller capability
 - `app/Services/Directory/VolunteerDirectoryService.php` — filter cached Three Rings volunteers by name, role, area
 - `app/Services/Bikes/BikeLogService.php` — search bikes by registration; load mileage history
 - `app/Http/Controllers/Api/DirectoryController.php` — directory HTTP surface (`view-directory`)
@@ -122,6 +123,11 @@ Do not document routes that are not registered.
 | POST | `/api/jobs/{id}/actions/collect` | `auth.google` + controller (`create-job`) | Allocated → Collected; body `{ contentsConfirmed, receiptNumber, collectedAt?, tagNumber? }` (`tagNumber` required for milk, prohibited for standard; stored once on `milk_job_details`) |
 | POST | `/api/jobs/{id}/actions/deliver` | `auth.google` + controller (`create-job`) | Collected → Delivered; body `{ recipient, noRecipient?, deliveredAt? }`; `recipient` is required unless `noRecipient` is true, in which case it is ignored and stored as null |
 | POST | `/api/jobs/{id}/cancel` | `auth.google` + controller (`create-job`) | Cancel job (or relay parent + open legs); body `{ reason? }` |
+| GET | `/api/jobs/recurring` | `auth.google` + trustee/admin (`manage-scheduled-jobs`) | `{ "data": [ ScheduledJobSchedule, … ] }` — recurring run templates (PLM-46); never a controller capability |
+| POST | `/api/jobs/recurring` | `auth.google` + trustee/admin (`manage-scheduled-jobs`) | Create a template; body `{ name, recurrence: { weekdays, saturday, sunday, bankHolidays, onDate? }, rotaTitle?, serviceAreas: [code, …], jobs: [ ScheduledJobScheduleJob, … ] }`; 201 |
+| GET | `/api/jobs/recurring/{schedule}` | `auth.google` + trustee/admin (`manage-scheduled-jobs`) | One `ScheduledJobSchedule` with `jobs` and `serviceAreas` loaded; `whereUuid` so a malformed id is a 404 |
+| PATCH | `/api/jobs/recurring/{schedule}` | `auth.google` + trustee/admin (`manage-scheduled-jobs`) | Update name/recurrence/rotaTitle/serviceAreas/jobs, or flip `active` (soft deactivate/reactivate) |
+| DELETE | `/api/jobs/recurring/{schedule}` | `auth.google` + trustee/admin (`manage-scheduled-jobs`) | Hard delete the template |
 
 ## Persistence and caching
 
