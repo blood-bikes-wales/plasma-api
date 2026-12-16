@@ -28,9 +28,11 @@ class ScheduledJobScheduleResource extends JsonResource
             'name' => $schedule->name,
             'active' => $schedule->active,
             'recurrence' => [
-                'weekdays' => $schedule->runs_weekdays,
-                'saturday' => $schedule->runs_saturday,
-                'sunday' => $schedule->runs_sunday,
+                'days' => $this->whenLoaded(
+                    'days',
+                    fn () => $schedule->daySlugs(),
+                    [],
+                ),
                 'bankHolidays' => $schedule->runs_bank_holidays,
                 'onDate' => $schedule->runs_on_date?->toDateString(),
             ],

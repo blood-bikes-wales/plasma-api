@@ -84,8 +84,11 @@ class ScheduledJobScheduleTest extends TestCase
 
         $this->assertSame('Weekday milk and samples run', $created['name']);
         $this->assertTrue($created['active']);
-        $this->assertTrue($created['recurrence']['weekdays']);
-        $this->assertFalse($created['recurrence']['saturday']);
+        $this->assertSame(
+            ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
+            $created['recurrence']['days'],
+        );
+        $this->assertFalse($created['recurrence']['bankHolidays']);
         $this->assertSame(['E'], $created['serviceAreas']);
         $this->assertCount(2, $created['jobs']);
 
@@ -101,19 +104,34 @@ class ScheduledJobScheduleTest extends TestCase
         $this->assertSame('Jane Doe', $milk['mother']['name']);
     }
 
-    public function test_a_single_date_satisfies_the_recurrence_requirement_without_any_day_flag(): void
+    public function test_a_single_date_satisfies_the_recurrence_requirement_without_any_day(): void
     {
         $this->signInAs('Trustee');
 
         $payload = $this->validPayload();
-        $payload['runsWeekdays'] = false;
+        $payload['runsDays'] = [];
         $payload['runsOnDate'] = '2027-01-01';
 
         $this->withToken('valid-token')
             ->postJson('/api/jobs/recurring', $payload)
             ->assertCreated()
             ->assertJsonPath('recurrence.onDate', '2027-01-01')
-            ->assertJsonPath('recurrence.weekdays', false);
+            ->assertJsonPath('recurrence.days', []);
+    }
+
+    public function test_individual_days_can_be_chosen_without_a_weekday_bundle(): void
+    {
+        $this->signInAs('Trustee');
+
+        $payload = $this->validPayload();
+        $payload['runsDays'] = ['monday', 'wednesday', 'sunday'];
+
+        $created = $this->withToken('valid-token')
+            ->postJson('/api/jobs/recurring', $payload)
+            ->assertCreated()
+            ->json();
+
+        $this->assertSame(['monday', 'wednesday', 'sunday'], $created['recurrence']['days']);
     }
 
     public function test_no_recurrence_at_all_is_rejected(): void
@@ -121,12 +139,25 @@ class ScheduledJobScheduleTest extends TestCase
         $this->signInAs('Trustee');
 
         $payload = $this->validPayload();
-        $payload['runsWeekdays'] = false;
+        $payload['runsDays'] = [];
 
         $this->withToken('valid-token')
             ->postJson('/api/jobs/recurring', $payload)
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['runsWeekdays']);
+            ->assertJsonValidationErrors(['runsDays']);
+    }
+
+    public function test_an_unknown_day_slug_is_rejected(): void
+    {
+        $this->signInAs('Trustee');
+
+        $payload = $this->validPayload();
+        $payload['runsDays'] = ['monday', 'moonday'];
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs/recurring', $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['runsDays.1']);
     }
 
     public function test_milk_job_without_milk_millilitres_is_rejected(): void
@@ -279,7 +310,7 @@ class ScheduledJobScheduleTest extends TestCase
         return [
             'name' => 'Weekday milk and samples run',
             'serviceAreas' => ['E'],
-            'runsWeekdays' => true,
+            'runsDays' => ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
             'rotaTitle' => 'North Wales',
             'jobs' => [
                 [
