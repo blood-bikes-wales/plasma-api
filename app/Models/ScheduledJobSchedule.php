@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\Weekday;
 use App\Models\Concerns\HasUuidPrimaryKey;
 use Database\Factories\ScheduledJobScheduleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -19,9 +20,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 #[Fillable([
     'name',
-    'runs_weekdays',
-    'runs_saturday',
-    'runs_sunday',
     'runs_bank_holidays',
     'runs_on_date',
     'rota_title',
@@ -37,9 +35,6 @@ class ScheduledJobSchedule extends Model
      * @var array<string, mixed>
      */
     protected $attributes = [
-        'runs_weekdays' => false,
-        'runs_saturday' => false,
-        'runs_sunday' => false,
         'runs_bank_holidays' => false,
         'active' => true,
     ];
@@ -50,9 +45,6 @@ class ScheduledJobSchedule extends Model
     protected function casts(): array
     {
         return [
-            'runs_weekdays' => 'boolean',
-            'runs_saturday' => 'boolean',
-            'runs_sunday' => 'boolean',
             'runs_bank_holidays' => 'boolean',
             'runs_on_date' => 'date:Y-m-d',
             'active' => 'boolean',
@@ -65,6 +57,15 @@ class ScheduledJobSchedule extends Model
     public function jobs(): HasMany
     {
         return $this->hasMany(ScheduledJobScheduleJob::class, 'schedule_id')->orderBy('position');
+    }
+
+    /**
+     * @return HasMany<ScheduledJobScheduleDay, $this>
+     */
+    public function days(): HasMany
+    {
+        return $this->hasMany(ScheduledJobScheduleDay::class, 'scheduled_job_schedule_id')
+            ->orderBy('day_of_week');
     }
 
     /**
@@ -86,6 +87,27 @@ class ScheduledJobSchedule extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by_user_id');
+    }
+
+    /**
+     * Ordered weekday slugs (monday…sunday) this schedule runs on.
+     *
+     * @return list<string>
+     */
+    public function daySlugs(): array
+    {
+        return $this->days
+            ->map(static function (ScheduledJobScheduleDay $day): ?string {
+                $weekday = $day->day_of_week;
+                if (! $weekday instanceof Weekday) {
+                    return null;
+                }
+
+                return $weekday->slug();
+            })
+            ->filter()
+            ->values()
+            ->all();
     }
 
     /**

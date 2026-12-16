@@ -195,14 +195,27 @@ Predicate: *one recurring-run template header*. Trustee/admin-managed only (`man
 |--------|------|------|-------|
 | `id` | uuid PK | NO | |
 | `name` | varchar | NO | |
-| `runs_weekdays` / `runs_saturday` / `runs_sunday` / `runs_bank_holidays` | boolean | NO | default false; combinable, not mutually exclusive |
-| `runs_on_date` | date | YES | Optional single extra date, combinable with the flags above |
+| `runs_bank_holidays` | boolean | NO | default false; combinable with weekday rows and `runs_on_date` |
+| `runs_on_date` | date | YES | Optional single extra date, combinable with the flags/rows above |
 | `rota_title` | varchar | YES | Provisional free text; no Three Rings rota-matching yet (deferred to PLM-47) |
 | `active` | boolean | NO | default true; soft deactivate without losing history. Hard `DELETE` is also supported |
 | `created_by_user_id` | uuid FK → `users` | NO | restrict on delete |
 | `created_at` / `updated_at` | timestamp | YES | |
 
 Keys: PK `id`; index `(active, name)`.
+
+Weekday membership is **not** a boolean bundle on the header. Each chosen day is its own row in `scheduled_job_schedule_days` so a run can be Mon-only, every day, or “every day except Friday and Saturday” without packing mutually independent facts into one column.
+
+### `scheduled_job_schedule_days`
+
+Predicate: *this schedule runs on this ISO weekday* (`1` = Monday … `7` = Sunday). Bank holidays are a different fact (`runs_bank_holidays` on the header), not a day row.
+
+| Column | Type | Null | Notes |
+|--------|------|------|-------|
+| `scheduled_job_schedule_id` | uuid FK → `scheduled_job_schedules` | NO | cascade on delete |
+| `day_of_week` | unsigned tinyint | NO | ISO-8601 1–7; matches `Carbon::dayOfWeekIso` for PLM-47 |
+
+Keys: composite PK `(scheduled_job_schedule_id, day_of_week)`.
 
 ### `scheduled_job_schedule_service_areas`
 
