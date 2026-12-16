@@ -20,6 +20,7 @@ Already 5NF — keep:
 - `outbound_postcode_areas`, `service_areas`, `riders`, `bikes`, `users`, `job_content_types`, `blood_bike_groups`
 - `places` as an external geocode snapshot (not a join-dependency problem)
 - `outbound_postcode_area_audits.changes` JSON (event log, not a domain relvar)
+- `scheduled_job_schedules`, `scheduled_job_schedule_service_areas`, `scheduled_job_schedule_jobs` (PLM-46; see §3c)
 
 ## Target ERD
 
@@ -182,6 +183,56 @@ Overall collect-from / deliver-to may optionally be a handover with another bloo
 
 Absence of a handoff row means that end is not a group handover (no nullable group columns on `delivery_requests`).
 
+## 3c. Recurring run templates (PLM-46)
+
+A schedule is a reusable template; it never becomes allocatable itself. PLM-47 (midnight auto-create) will read these tables to materialise real `delivery_requests` rows on the days the schedule runs; that instantiation logic is out of scope here.
+
+### `scheduled_job_schedules`
+
+Predicate: *one recurring-run template header*. Trustee/admin-managed only (`manage-scheduled-jobs`); never a controller capability.
+
+| Column | Type | Null | Notes |
+|--------|------|------|-------|
+| `id` | uuid PK | NO | |
+| `name` | varchar | NO | |
+| `runs_weekdays` / `runs_saturday` / `runs_sunday` / `runs_bank_holidays` | boolean | NO | default false; combinable, not mutually exclusive |
+| `runs_on_date` | date | YES | Optional single extra date, combinable with the flags above |
+| `rota_title` | varchar | YES | Provisional free text; no Three Rings rota-matching yet (deferred to PLM-47) |
+| `active` | boolean | NO | default true; soft deactivate without losing history. Hard `DELETE` is also supported |
+| `created_by_user_id` | uuid FK → `users` | NO | restrict on delete |
+| `created_at` / `updated_at` | timestamp | YES | |
+
+Keys: PK `id`; index `(active, name)`.
+
+### `scheduled_job_schedule_service_areas`
+
+Pivot, same shape as `delivery_request_service_areas`: `(scheduled_job_schedule_id, service_area_id)` composite PK, cascade on schedule delete, restrict on service-area delete. Reuses the same `service_areas` codes already offered on job create (not a separate single-area field).
+
+### `scheduled_job_schedule_jobs`
+
+Predicate: *one fixed job under a template*. Same facts as a live standard/milk job, minus `scheduled_collection_at` / `planned_rider_id` (irrelevant to a template, since a template has no concrete date or shift), plus its own `pickup_time` and a `position` for ordering multiple fixed jobs under one schedule.
+
+| Column | Type | Null | Notes |
+|--------|------|------|-------|
+| `id` | uuid PK | NO | |
+| `schedule_id` | uuid FK → `scheduled_job_schedules` | NO | cascade on delete |
+| `position` | unsigned smallint | NO | default 1; ordering within the schedule |
+| `job_type` | varchar | NO | `standard` \| `milk`; default `standard` |
+| `pickup_time` | time | YES | Template-local time of day (no date) |
+| `sender_party_id` | uuid FK → `parties` | NO | restrict on delete |
+| `mother_party_id` | uuid FK → `parties` | YES | milk jobs only |
+| `milk_millilitres` | unsigned integer | YES | |
+| `is_bereavement` | boolean | NO | default false |
+| `collection_place_id` / `delivery_place_id` | uuid FK → `places` | NO | restrict on delete |
+| `collection_notes` / `delivery_notes` | text | YES | |
+| `collection_blood_bike_group_id` / `delivery_blood_bike_group_id` | uuid FK → `blood_bike_groups` | YES | restrict on delete; same optional handoff pattern as §3b |
+| `content_type_id` | uuid FK → `job_content_types` | YES | null on delete |
+| `content_label_snapshot` | text | NO | Same controlled redundancy as §3 |
+| `other_contents` | text | YES | Required when the catalog name is exactly `Other` |
+| `created_at` / `updated_at` | timestamp | YES | |
+
+Keys: PK `id`; index `(schedule_id, position)`.
+
 ## 4. Mileage single source of truth
 
 Today log-off writes `operational_shifts.end_mileage` and a 1:1 `mileage_readings` row with the same number. Start mileage lives only on the shift.
@@ -267,4 +318,5 @@ Logon/logoff request bodies (`startMileage`, `endMileage`) stay the same; `Opera
 - [`app/Services/Shifts/OperationalShiftService.php`](../../app/Services/Shifts/OperationalShiftService.php)
 - [`app/Models/MileageReading.php`](../../app/Models/MileageReading.php)
 - [`app/Models/Bike.php`](../../app/Models/Bike.php) (`currentMileage`)
-- Migrations under `database/migrations/` for `delivery_jobs`, operational shifts, `job_content_types`
+- [`app/Services/ScheduledJobs/ScheduledJobScheduleService.php`](../../app/Services/ScheduledJobs/ScheduledJobScheduleService.php) (PLM-46 recurring run templates)
+- Migrations under `database/migrations/` for `delivery_jobs`, operational shifts, `job_content_types`, `scheduled_job_schedules`
