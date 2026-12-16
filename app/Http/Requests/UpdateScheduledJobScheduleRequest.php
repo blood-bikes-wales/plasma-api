@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\JobType;
+use App\Enums\Weekday;
 use App\Models\ScheduledJobSchedule;
 use App\Rules\ActiveServiceAreaCode;
 use App\Rules\UkPhoneNumber;
@@ -46,10 +47,12 @@ class UpdateScheduledJobScheduleRequest extends FormRequest
             $payload['serviceAreas'] = $serviceAreas;
         }
 
-        foreach (['runsWeekdays', 'runsSaturday', 'runsSunday', 'runsBankHolidays'] as $flag) {
-            if ($this->exists($flag)) {
-                $payload[$flag] = filter_var($this->input($flag), FILTER_VALIDATE_BOOLEAN);
-            }
+        if ($this->exists('runsDays')) {
+            $payload['runsDays'] = $this->normaliseRunsDays($this->input('runsDays'));
+        }
+
+        if ($this->exists('runsBankHolidays')) {
+            $payload['runsBankHolidays'] = filter_var($this->input('runsBankHolidays'), FILTER_VALIDATE_BOOLEAN);
         }
 
         if ($this->exists('runsOnDate')) {
@@ -83,9 +86,8 @@ class UpdateScheduledJobScheduleRequest extends FormRequest
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'serviceAreas' => ['sometimes', 'required', 'array', 'min:1'],
             'serviceAreas.*' => ['required', 'string', 'max:16', new ActiveServiceAreaCode],
-            'runsWeekdays' => ['sometimes', 'boolean'],
-            'runsSaturday' => ['sometimes', 'boolean'],
-            'runsSunday' => ['sometimes', 'boolean'],
+            'runsDays' => ['sometimes', 'array'],
+            'runsDays.*' => ['required', 'string', Rule::in(Weekday::slugs())],
             'runsBankHolidays' => ['sometimes', 'boolean'],
             'runsOnDate' => ['sometimes', 'nullable', 'date'],
             'rotaTitle' => ['sometimes', 'nullable', 'string', 'max:255'],
@@ -168,7 +170,7 @@ class UpdateScheduledJobScheduleRequest extends FormRequest
 
             if ($this->hasRecurrenceInput() && ! $this->hasAnyRecurrence()) {
                 $validator->errors()->add(
-                    'runsWeekdays',
+                    'runsDays',
                     'Choose at least one day this run happens, or a single date.',
                 );
             }
@@ -224,9 +226,7 @@ class UpdateScheduledJobScheduleRequest extends FormRequest
 
     private function hasRecurrenceInput(): bool
     {
-        return $this->exists('runsWeekdays') || $this->exists('runsSaturday')
-            || $this->exists('runsSunday') || $this->exists('runsBankHolidays')
-            || $this->exists('runsOnDate');
+        return $this->exists('runsDays') || $this->exists('runsBankHolidays') || $this->exists('runsOnDate');
     }
 
     private function hasAnyRecurrence(): bool
@@ -234,18 +234,53 @@ class UpdateScheduledJobScheduleRequest extends FormRequest
         /** @var ScheduledJobSchedule $schedule */
         $schedule = $this->route('schedule');
 
-        $weekdays = $this->exists('runsWeekdays') ? $this->boolean('runsWeekdays') : $schedule->runs_weekdays;
-        $saturday = $this->exists('runsSaturday') ? $this->boolean('runsSaturday') : $schedule->runs_saturday;
-        $sunday = $this->exists('runsSunday') ? $this->boolean('runsSunday') : $schedule->runs_sunday;
-        $bankHolidays = $this->exists('runsBankHolidays') ? $this->boolean('runsBankHolidays') : $schedule->runs_bank_holidays;
+        if ($this->exists('runsDays')) {
+            $runsDays = $this->input('runsDays');
+            if (is_array($runsDays) && $runsDays !== []) {
+                return true;
+            }
+        }
 
-        if ($weekdays || $saturday || $sunday || $bankHolidays) {
+        if (! $this->exists('runsDays') && $schedule->days()->exists()) {
+            return true;
+        }
+
+        $bankHolidays = $this->exists('runsBankHolidays')
+            ? $this->boolean('runsBankHolidays')
+            : $schedule->runs_bank_holidays;
+        if ($bankHolidays) {
             return true;
         }
 
         $runsOnDate = $this->exists('runsOnDate') ? $this->input('runsOnDate') : $schedule->runs_on_date;
 
         return $runsOnDate !== null && $runsOnDate !== '';
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function normaliseRunsDays(mixed $days): array
+    {
+        if (! is_array($days)) {
+            return [];
+        }
+
+        $normalised = [];
+        foreach ($days as $day) {
+            if (! is_string($day)) {
+                continue;
+            }
+
+            $slug = strtolower(trim($day));
+            if ($slug === '' || isset($normalised[$slug])) {
+                continue;
+            }
+
+            $normalised[$slug] = $slug;
+        }
+
+        return array_values($normalised);
     }
 
     /**
