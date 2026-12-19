@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\JobType;
+use App\Enums\Weekday;
 use App\Rules\ActiveServiceAreaCode;
 use App\Rules\UkPhoneNumber;
 use App\Support\OtherContents;
@@ -39,9 +40,7 @@ class StoreScheduledJobScheduleRequest extends FormRequest
         $this->merge([
             'name' => is_string($this->input('name')) ? trim($this->input('name')) : $this->input('name'),
             'serviceAreas' => $serviceAreas,
-            'runsWeekdays' => $this->normaliseBoolean($this->input('runsWeekdays')),
-            'runsSaturday' => $this->normaliseBoolean($this->input('runsSaturday')),
-            'runsSunday' => $this->normaliseBoolean($this->input('runsSunday')),
+            'runsDays' => $this->normaliseRunsDays($this->input('runsDays')),
             'runsBankHolidays' => $this->normaliseBoolean($this->input('runsBankHolidays')),
             'runsOnDate' => $this->normaliseOptionalText($this->input('runsOnDate')),
             'rotaTitle' => $this->normaliseOptionalText($this->input('rotaTitle')),
@@ -59,9 +58,8 @@ class StoreScheduledJobScheduleRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'serviceAreas' => ['required', 'array', 'min:1'],
             'serviceAreas.*' => ['required', 'string', 'max:16', new ActiveServiceAreaCode],
-            'runsWeekdays' => ['boolean'],
-            'runsSaturday' => ['boolean'],
-            'runsSunday' => ['boolean'],
+            'runsDays' => ['array'],
+            'runsDays.*' => ['required', 'string', Rule::in(Weekday::slugs())],
             'runsBankHolidays' => ['boolean'],
             'runsOnDate' => ['nullable', 'date'],
             'rotaTitle' => ['nullable', 'string', 'max:255'],
@@ -139,7 +137,7 @@ class StoreScheduledJobScheduleRequest extends FormRequest
 
             if (! $this->hasAnyRecurrence()) {
                 $validator->errors()->add(
-                    'runsWeekdays',
+                    'runsDays',
                     'Choose at least one day this run happens, or a single date.',
                 );
             }
@@ -195,15 +193,44 @@ class StoreScheduledJobScheduleRequest extends FormRequest
 
     private function hasAnyRecurrence(): bool
     {
-        if ($this->boolean('runsWeekdays') || $this->boolean('runsSaturday')
-            || $this->boolean('runsSunday') || $this->boolean('runsBankHolidays')
-        ) {
+        $runsDays = $this->input('runsDays');
+        if (is_array($runsDays) && $runsDays !== []) {
+            return true;
+        }
+
+        if ($this->boolean('runsBankHolidays')) {
             return true;
         }
 
         $runsOnDate = $this->input('runsOnDate');
 
         return is_string($runsOnDate) && trim($runsOnDate) !== '';
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function normaliseRunsDays(mixed $days): array
+    {
+        if (! is_array($days)) {
+            return [];
+        }
+
+        $normalised = [];
+        foreach ($days as $day) {
+            if (! is_string($day)) {
+                continue;
+            }
+
+            $slug = strtolower(trim($day));
+            if ($slug === '' || isset($normalised[$slug])) {
+                continue;
+            }
+
+            $normalised[$slug] = $slug;
+        }
+
+        return array_values($normalised);
     }
 
     /**

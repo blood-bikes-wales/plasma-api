@@ -3,10 +3,12 @@
 namespace App\Services\ScheduledJobs;
 
 use App\Enums\JobType;
+use App\Enums\Weekday;
 use App\Models\JobContentType;
 use App\Models\Party;
 use App\Models\Place;
 use App\Models\ScheduledJobSchedule;
+use App\Models\ScheduledJobScheduleDay;
 use App\Models\ScheduledJobScheduleJob;
 use App\Models\ServiceArea;
 use App\Models\User;
@@ -24,6 +26,7 @@ use Illuminate\Support\Facades\Log;
 final class ScheduledJobScheduleService
 {
     private const array RELATIONS = [
+        'days',
         'serviceAreas',
         'jobs.senderParty',
         'jobs.motherParty',
@@ -59,9 +62,6 @@ final class ScheduledJobScheduleService
         return DB::transaction(function () use ($actor, $payload): ScheduledJobSchedule {
             $schedule = ScheduledJobSchedule::query()->create([
                 'name' => $payload['name'],
-                'runs_weekdays' => (bool) ($payload['runsWeekdays'] ?? false),
-                'runs_saturday' => (bool) ($payload['runsSaturday'] ?? false),
-                'runs_sunday' => (bool) ($payload['runsSunday'] ?? false),
                 'runs_bank_holidays' => (bool) ($payload['runsBankHolidays'] ?? false),
                 'runs_on_date' => $payload['runsOnDate'] ?? null,
                 'rota_title' => $payload['rotaTitle'] ?? null,
@@ -69,6 +69,7 @@ final class ScheduledJobScheduleService
                 'created_by_user_id' => $actor->id,
             ]);
 
+            $this->syncDays($schedule, $payload['runsDays'] ?? []);
             $schedule->serviceAreas()->sync($this->serviceAreaIds($payload['serviceAreas']));
             $this->syncJobs($schedule, $payload['jobs']);
 
@@ -91,9 +92,6 @@ final class ScheduledJobScheduleService
             $changes = [];
             foreach ([
                 'name' => 'name',
-                'runsWeekdays' => 'runs_weekdays',
-                'runsSaturday' => 'runs_saturday',
-                'runsSunday' => 'runs_sunday',
                 'runsBankHolidays' => 'runs_bank_holidays',
                 'runsOnDate' => 'runs_on_date',
                 'rotaTitle' => 'rota_title',
@@ -106,6 +104,10 @@ final class ScheduledJobScheduleService
 
             if ($changes !== []) {
                 $schedule->update($changes);
+            }
+
+            if (array_key_exists('runsDays', $payload)) {
+                $this->syncDays($schedule, $payload['runsDays'] ?? []);
             }
 
             if (array_key_exists('serviceAreas', $payload)) {
@@ -137,6 +139,42 @@ final class ScheduledJobScheduleService
         ]);
 
         $schedule->delete();
+    }
+
+    /**
+     * Replace the schedule's weekday rows with the given slug list.
+     *
+     * @param  list<string>|mixed  $daySlugs
+     */
+    private function syncDays(ScheduledJobSchedule $schedule, mixed $daySlugs): void
+    {
+        $schedule->days()->delete();
+
+        if (! is_array($daySlugs)) {
+            return;
+        }
+
+        $seen = [];
+        foreach ($daySlugs as $slug) {
+            if (! is_string($slug)) {
+                continue;
+            }
+
+            $weekday = Weekday::tryFromSlug($slug);
+            if ($weekday === null) {
+                continue;
+            }
+
+            if (isset($seen[$weekday->value])) {
+                continue;
+            }
+            $seen[$weekday->value] = true;
+
+            ScheduledJobScheduleDay::query()->create([
+                'scheduled_job_schedule_id' => $schedule->id,
+                'day_of_week' => $weekday,
+            ]);
+        }
     }
 
     /**
