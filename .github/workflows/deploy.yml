@@ -96,7 +96,19 @@ jobs:
         env:
           PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
         run: |
-          gcloud run jobs execute plasma-api-migrate \
+          set -euo pipefail
+          if gcloud run jobs execute plasma-api-migrate \
             --region="${REGION}" \
             --project="${PROJECT_ID}" \
-            --wait
+            --wait; then
+            exit 0
+          fi
+
+          echo "Migrate job failed; recent Cloud Run logs:"
+          gcloud logging read \
+            "resource.type=\"cloud_run_job\" AND resource.labels.job_name=\"plasma-api-migrate\"" \
+            --project="${PROJECT_ID}" \
+            --limit=80 \
+            --freshness=1h \
+            --format='value(textPayload)' || true
+          exit 1
