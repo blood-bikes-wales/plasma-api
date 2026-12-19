@@ -12,6 +12,7 @@ use App\Models\JobContentType;
 use App\Models\MilkJobDetail;
 use App\Models\Party;
 use App\Models\Place;
+use App\Models\ScheduledJobScheduleRunRequest;
 use App\Models\ServiceArea;
 use App\Models\User;
 use App\Rules\FutureMilkCollection;
@@ -330,6 +331,12 @@ final class DeliveryJobEditService
             static fn (DeliveryLeg $leg): bool => $leg->planned_rider_id !== null,
         );
         if (! $planned || $this->jobs->scheduleIsFuture($request->scheduled_collection_at)) {
+            return;
+        }
+
+        // A scheduled run names its rider at 00:01, often after or close to the
+        // pickup time, so the job must stay editable for the rest of the day.
+        if (ScheduledJobScheduleRunRequest::query()->whereKey($request->id)->exists()) {
             return;
         }
 

@@ -16,6 +16,7 @@ use App\Models\MilkJobDetail;
 use App\Models\OperationalShift;
 use App\Models\Party;
 use App\Models\Place;
+use App\Models\Rider;
 use App\Models\ServiceArea;
 use App\Models\User;
 use App\Services\Riders\RiderResolver;
@@ -37,7 +38,7 @@ final class DeliveryJobService
         private readonly RiderResolver $riders,
     ) {}
 
-    private const string SCHEDULE_ZONE = 'Europe/London';
+    public const string SCHEDULE_ZONE = 'Europe/London';
 
     /**
      * Relations for a list/detail top-level request (relay or soon-to-be flattened single leg).
@@ -50,6 +51,7 @@ final class DeliveryJobService
         'contentType',
         'serviceAreas',
         'bloodBikeGroupHandoffs',
+        'scheduledRun',
         'legs.collectionPlace',
         'legs.deliveryPlace',
         'legs.operationalShift.rider',
@@ -58,6 +60,7 @@ final class DeliveryJobService
         'legs.request.milkDetail.motherParty',
         'legs.request.serviceAreas',
         'legs.request.bloodBikeGroupHandoffs',
+        'legs.request.scheduledRun',
     ];
 
     /**
@@ -73,6 +76,7 @@ final class DeliveryJobService
         'request.contentType',
         'request.serviceAreas',
         'request.bloodBikeGroupHandoffs',
+        'request.scheduledRun',
         'request.legs',
     ];
 
@@ -888,7 +892,39 @@ final class DeliveryJobService
             ]);
         }
 
-        $rider = $this->riders->fromExternalId($externalId);
+        return $this->assignPlannedRider($actor, $leg, $request, $this->riders->fromExternalId($externalId));
+    }
+
+    /**
+     * Create a live job from a scheduled run's template job and name the
+     * rostered rider. Unlike a desk-chosen rider, the collection time may
+     * already have passed (a 00:00 pickup is created at 00:01).
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public function createForScheduledRun(User $actor, array $payload, Rider $rider): DeliveryLeg
+    {
+        return DB::transaction(function () use ($actor, $payload, $rider): DeliveryLeg {
+            unset($payload['plannedRiderId']);
+
+            $leg = $this->create($actor, $payload);
+            /** @var DeliveryRequest $request */
+            $request = $leg->request;
+
+            return $this->loadLeg($this->assignPlannedRider($actor, $leg, $request, $rider));
+        });
+    }
+
+    /**
+     * Name the rider on the leg, and allocate straight away when the job is
+     * for today and that rider is already on an active shift.
+     */
+    private function assignPlannedRider(
+        User $actor,
+        DeliveryLeg $leg,
+        DeliveryRequest $request,
+        Rider $rider,
+    ): DeliveryLeg {
         $leg->planned_rider_id = $rider->id;
         $leg->setRelation('plannedRider', $rider);
         $leg->save();

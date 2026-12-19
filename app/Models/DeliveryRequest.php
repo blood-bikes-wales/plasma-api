@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\HasOneThrough;
 
 #[Fillable([
     'id',
@@ -119,6 +120,23 @@ class DeliveryRequest extends Model
             'delivery_request_service_areas',
             'delivery_request_id',
             'service_area_id',
+        );
+    }
+
+    /**
+     * The scheduled run (PLM-47/48) that created this request, if any.
+     *
+     * @return HasOneThrough<ScheduledJobScheduleRun, ScheduledJobScheduleRunRequest, $this>
+     */
+    public function scheduledRun(): HasOneThrough
+    {
+        return $this->hasOneThrough(
+            ScheduledJobScheduleRun::class,
+            ScheduledJobScheduleRunRequest::class,
+            'delivery_request_id',
+            'id',
+            'id',
+            'run_id',
         );
     }
 

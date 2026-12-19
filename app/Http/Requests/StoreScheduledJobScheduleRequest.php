@@ -76,7 +76,7 @@ class StoreScheduledJobScheduleRequest extends FormRequest
     {
         return [
             'jobs.*.jobType' => ['required', Rule::enum(JobType::class)],
-            'jobs.*.pickupTime' => ['nullable', 'date_format:H:i'],
+            'jobs.*.pickupTime' => ['required', 'date_format:H:i'],
             'jobs.*.sender' => ['required', 'array'],
             'jobs.*.sender.name' => ['required', 'string', 'max:255'],
             'jobs.*.sender.phone' => ['required', 'string', 'max:50', new UkPhoneNumber],
@@ -183,6 +183,7 @@ class StoreScheduledJobScheduleRequest extends FormRequest
             'jobs.*.contents.exists' => 'Choose the contents from the list.',
             'jobs.*.milkMillilitres.required_if' => 'Enter how much milk is being collected.',
             'jobs.*.milkMillilitres.prohibited_if' => 'Milk quantity can only be recorded for milk jobs.',
+            'jobs.*.pickupTime.required' => 'Enter a pickup time.',
             'jobs.*.pickupTime.date_format' => 'Enter a pickup time as HH:MM.',
             'jobs.*.mother.name.required_if' => "Enter the mother's name.",
             'jobs.*.mother.phone.required_if' => "Enter the mother's phone number.",

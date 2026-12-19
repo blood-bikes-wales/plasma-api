@@ -116,6 +116,33 @@ If a deploy ships code before migrations finish, re-run:
 gcloud run jobs execute plasma-api-migrate --region=europe-west2 --wait
 ```
 
+## Nightly scheduled jobs (PLM-47)
+
+Cloud Scheduler job `plasma-api-scheduled-jobs` fires at `1 0 * * *` Europe/London and starts the Cloud Run Job of the same name, which runs `php artisan scheduled-jobs:instantiate`. It authenticates as the `plasma-api-scheduler` service account, which may run only that job. Each deploy moves the job to the new image along with the service.
+
+The deploy service account is granted `roles/cloudscheduler.admin` in the same apply that first creates the Cloud Scheduler job, so CI can lose the race on that first apply. Run that one apply from a laptop (as in step 2), then CI keeps it up to date.
+
+Pause the trigger with `scheduled_jobs_paused = true` in the workspace tfvars (for example when staging should stop reading the real roster).
+
+Run it by hand, for a dry run or another date (output is in Cloud Logging, not the terminal):
+
+```bash
+gcloud run jobs execute plasma-api-scheduled-jobs --region=europe-west2 --project=plasma-staging-502110 --wait \
+  --args="artisan,scheduled-jobs:instantiate,--date=YYYY-MM-DD,--dry-run"
+```
+
+Drop `--dry-run` to create the jobs; add `--retry` to re-attempt schedules recorded as skipped or failed for that date (an instantiated schedule is never created twice). Overriding args needs `run.jobs.runWithOverrides` (for example `roles/run.developer`).
+
+Read the outcome:
+
+```bash
+gcloud logging read \
+  'resource.type="cloud_run_job" AND resource.labels.job_name="plasma-api-scheduled-jobs"' \
+  --project=plasma-staging-502110 --freshness=1d --limit=100 --format='value(textPayload)'
+```
+
+Each schedule's result is also a row in `scheduled_job_schedule_runs` (`outcome`, `detail`) for that `run_date`. A failed execution (exit 1) means the bank holiday list did not cover the year or at least one schedule is `failed`.
+
 ## Related
 
 - [GCP hosting](gcp-hosting.md) — options comparison; this repo implements Cloud Run + Cloud SQL

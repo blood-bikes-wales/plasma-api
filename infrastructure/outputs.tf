@@ -32,3 +32,8 @@ output "migrate_job_name" {
   description = "Cloud Run Job that runs php artisan migrate --force."
   value       = google_cloud_run_v2_job.migrate.name
 }
+
+output "scheduled_jobs_job_name" {
+  description = "Cloud Run Job that runs php artisan scheduled-jobs:instantiate (triggered nightly by Cloud Scheduler)."
+  value       = google_cloud_run_v2_job.scheduled_jobs.name
+}

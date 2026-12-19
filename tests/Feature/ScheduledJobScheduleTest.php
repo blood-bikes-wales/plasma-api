@@ -241,6 +241,19 @@ class ScheduledJobScheduleTest extends TestCase
             ->assertJsonValidationErrors(['jobs.0.pickupTime']);
     }
 
+    public function test_a_missing_pickup_time_is_rejected(): void
+    {
+        $this->signInAs('Trustee');
+
+        $payload = $this->validPayload();
+        unset($payload['jobs'][1]['pickupTime']);
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs/recurring', $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['jobs.1.pickupTime' => 'Enter a pickup time.']);
+    }
+
     public function test_a_trustee_can_list_update_and_delete(): void
     {
         $this->signInAs('Trustee');
