@@ -15,8 +15,10 @@ return new class extends Migration
         Schema::create('scheduled_job_schedules', function (Blueprint $table) {
             $table->uuid('id')->primary();
             $table->string('name');
-            // Bank holidays and an optional single extra date sit on the header;
-            // weekday membership is a separate fact in scheduled_job_schedule_days.
+            // Combinable recurrence flags, plus an optional single extra date.
+            $table->boolean('runs_weekdays')->default(false);
+            $table->boolean('runs_saturday')->default(false);
+            $table->boolean('runs_sunday')->default(false);
             $table->boolean('runs_bank_holidays')->default(false);
             $table->date('runs_on_date')->nullable();
             // Provisional: free text until the Three Rings rota-matching mechanism
@@ -27,19 +29,6 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['active', 'name']);
-        });
-
-        // Predicate: this schedule runs on this ISO weekday (1=Mon … 7=Sun).
-        // Combinable with runs_bank_holidays / runs_on_date on the header.
-        Schema::create('scheduled_job_schedule_days', function (Blueprint $table) {
-            $table->foreignUuid('scheduled_job_schedule_id')
-                ->constrained('scheduled_job_schedules')
-                ->cascadeOnDelete();
-            $table->unsignedTinyInteger('day_of_week');
-            $table->primary(
-                ['scheduled_job_schedule_id', 'day_of_week'],
-                'scheduled_job_schedule_days_pk',
-            );
         });
 
         Schema::create('scheduled_job_schedule_service_areas', function (Blueprint $table) {
@@ -104,7 +93,6 @@ return new class extends Migration
     {
         Schema::dropIfExists('scheduled_job_schedule_jobs');
         Schema::dropIfExists('scheduled_job_schedule_service_areas');
-        Schema::dropIfExists('scheduled_job_schedule_days');
         Schema::dropIfExists('scheduled_job_schedules');
     }
 };

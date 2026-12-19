@@ -204,7 +204,7 @@ Predicate: *one recurring-run template header*. Trustee/admin-managed only (`man
 
 Keys: PK `id`; index `(active, name)`.
 
-Weekday membership is **not** a boolean bundle on the header. Each chosen day is its own row in `scheduled_job_schedule_days` so a run can be Mon-only, every day, or “every day except Friday and Saturday” without packing mutually independent facts into one column.
+Weekday membership is **not** a boolean bundle on the header. Each chosen day is its own row in `scheduled_job_schedule_days` so a run can be Mon-only, every day, or “every day except Friday and Saturday” without packing mutually independent facts into one column. PLM-46 originally stored `runs_weekdays` / `runs_saturday` / `runs_sunday`; those flags are migrated onto day rows and dropped.
 
 ### `scheduled_job_schedule_days`
 
@@ -212,10 +212,11 @@ Predicate: *this schedule runs on this ISO weekday* (`1` = Monday … `7` = Sund
 
 | Column | Type | Null | Notes |
 |--------|------|------|-------|
+| `id` | uuid PK | NO | surrogate key so every Plasma table keeps a UUID PK |
 | `scheduled_job_schedule_id` | uuid FK → `scheduled_job_schedules` | NO | cascade on delete |
 | `day_of_week` | unsigned tinyint | NO | ISO-8601 1–7; matches `Carbon::dayOfWeekIso` for PLM-47 |
 
-Keys: composite PK `(scheduled_job_schedule_id, day_of_week)`.
+Keys: PK `id`; unique `(scheduled_job_schedule_id, day_of_week)` matching the natural predicate.
 
 ### `scheduled_job_schedule_service_areas`
 

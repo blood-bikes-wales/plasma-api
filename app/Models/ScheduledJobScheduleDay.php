@@ -3,22 +3,20 @@
 namespace App\Models;
 
 use App\Enums\Weekday;
+use App\Models\Concerns\HasUuidPrimaryKey;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * One weekday a recurring run template fires on (PLM-46). Predicate: *this
  * schedule runs on this ISO weekday*. Bank holidays are a separate fact on
- * the schedule header, not a day row.
- *
- * Composite PK is (scheduled_job_schedule_id, day_of_week); Eloquent is only
- * used for insert/delete/read via the parent relation, never find($id).
+ * the schedule header, not a day row. Unique on (schedule, day).
  */
 class ScheduledJobScheduleDay extends Model
 {
-    public $timestamps = false;
+    use HasUuidPrimaryKey;
 
-    public $incrementing = false;
+    public $timestamps = false;
 
     /**
      * @var list<string>
