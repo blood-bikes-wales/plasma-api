@@ -133,3 +133,9 @@ variable "frontend_url_override" {
   type        = string
   default     = ""
 }
+
+variable "scheduled_jobs_paused" {
+  description = "Pause the 00:01 Europe/London trigger that creates the day's jobs from scheduled runs (PLM-47)."
+  type        = bool
+  default     = false
+}

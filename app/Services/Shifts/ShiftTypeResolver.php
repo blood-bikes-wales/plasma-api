@@ -59,7 +59,7 @@ final class ShiftTypeResolver
                 return null;
             }
 
-            $label = $this->label($shift);
+            $label = $this->labelFor($shift);
             if ($label === null) {
                 return null;
             }
@@ -115,7 +115,11 @@ final class ShiftTypeResolver
         return $candidates[0]['shift'] ?? null;
     }
 
-    private function label(Shift $shift): ?string
+    /**
+     * The shift's rota name, or its title when THREE_RINGS_SHIFT_TYPE_SOURCE is
+     * `title`. Scheduled runs match their rota title against the same label.
+     */
+    public function labelFor(Shift $shift): ?string
     {
         $source = strtolower(trim((string) config('services.three_rings.shift_type_source', self::SOURCE_ROTA)));
 

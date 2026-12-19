@@ -54,7 +54,7 @@ return new class extends Migration
                 ->cascadeOnDelete();
             $table->unsignedSmallInteger('position')->default(1);
             $table->string('job_type')->default('standard');
-            $table->time('pickup_time')->nullable();
+            $table->time('pickup_time');
             $table->foreignUuid('sender_party_id')->constrained('parties')->restrictOnDelete();
             $table->foreignUuid('mother_party_id')
                 ->nullable()

@@ -9,6 +9,7 @@ resource "google_project_service" "required" {
     "sqladmin.googleapis.com",
     "secretmanager.googleapis.com",
     "compute.googleapis.com",
+    "cloudscheduler.googleapis.com",
   ])
 
   project            = var.project_id

@@ -10,6 +10,7 @@ use App\Models\DeliveryLeg;
 use App\Models\DeliveryRequest;
 use App\Models\DeliveryRequestBloodBikeGroupHandoff;
 use App\Models\Place;
+use App\Models\ScheduledJobScheduleRun;
 use App\Services\Jobs\DeliveryJobEditService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -103,6 +104,7 @@ class DeliveryJobResource extends JsonResource
             ),
             'createdAt' => $job->created_at?->toIso8601String(),
             'plannedRider' => null,
+            'scheduledRun' => $this->scheduledRunPayload($job),
             'allocatedRider' => null,
             'collectionRecord' => null,
             'deliveryRecord' => null,
@@ -180,6 +182,7 @@ class DeliveryJobResource extends JsonResource
                 : [],
             'createdAt' => $leg->created_at?->toIso8601String(),
             'plannedRider' => $this->plannedRiderPayload($leg),
+            'scheduledRun' => $this->scheduledRunPayload($deliveryRequest),
             'allocatedRider' => $leg->operational_shift_id === null ? null : [
                 'id' => (string) ($rider?->external_id),
                 'name' => $rider?->name,
@@ -222,6 +225,32 @@ class DeliveryJobResource extends JsonResource
         return [
             'id' => (string) $rider->external_id,
             'name' => $rider->name,
+        ];
+    }
+
+    /**
+     * Set when the nightly scheduled run created this job (PLM-47).
+     *
+     * @return array{runDate: string, scheduleName: string, rotaTitle: string|null}|null
+     */
+    private function scheduledRunPayload(?DeliveryRequest $request): ?array
+    {
+        if ($request === null) {
+            return null;
+        }
+
+        $run = $request->relationLoaded('scheduledRun')
+            ? $request->scheduledRun
+            : $request->scheduledRun()->first();
+
+        if (! $run instanceof ScheduledJobScheduleRun) {
+            return null;
+        }
+
+        return [
+            'runDate' => $run->run_date->toDateString(),
+            'scheduleName' => $run->schedule_name,
+            'rotaTitle' => $run->rota_title,
         ];
     }
 

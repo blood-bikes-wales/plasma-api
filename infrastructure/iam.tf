@@ -17,6 +17,7 @@ resource "google_project_iam_member" "github_deploy" {
     "roles/resourcemanager.projectIamAdmin",
     "roles/cloudsql.admin",
     "roles/secretmanager.admin",
+    "roles/cloudscheduler.admin",
   ])
 
   project = var.project_id
@@ -43,4 +44,20 @@ resource "google_project_iam_member" "runtime_logging" {
   project = var.project_id
   role    = "roles/logging.logWriter"
   member  = "serviceAccount:${google_service_account.runtime.email}"
+}
+
+# Cloud Scheduler calls the Cloud Run Jobs API as this account to start the
+# nightly scheduled-jobs run. It can run that one job and nothing else.
+resource "google_service_account" "scheduler" {
+  project      = var.project_id
+  account_id   = "${var.service_name}-scheduler"
+  display_name = "Plasma API nightly scheduled-jobs trigger"
+}
+
+resource "google_cloud_run_v2_job_iam_member" "scheduler_invoker" {
+  project  = google_cloud_run_v2_job.scheduled_jobs.project
+  location = google_cloud_run_v2_job.scheduled_jobs.location
+  name     = google_cloud_run_v2_job.scheduled_jobs.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.scheduler.email}"
 }

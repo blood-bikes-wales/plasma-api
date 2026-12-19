@@ -79,6 +79,9 @@ Local bypass: `AUTH_DISABLED` only when `APP_ENV` is `local` or `testing`.
 - `app/Services/Jobs/DeliveryJobService.php` — create, relay, allocate/collect/deliver/cancel; list active and completed top-level jobs
 - `app/Services/Jobs/RelayJobStatusAggregator.php` — derive request (relay) status from leg progress
 - `app/Services/ScheduledJobs/ScheduledJobScheduleService.php` — CRUD for recurring run templates (PLM-46); trustee/admin only, never a controller capability
+- `app/Console/Commands/InstantiateScheduledJobs.php` — `scheduled-jobs:instantiate {--date=} {--schedule=*} {--retry} {--dry-run}`; run at 00:01 Europe/London by Cloud Scheduler through the `plasma-api-scheduled-jobs` Cloud Run Job (PLM-47). Exits 1 if the bank holiday list does not cover the year or any run for the date is `failed`; skips are not failures
+- `app/Services/ScheduledJobs/NightlyScheduledRunService.php` — matches schedules to the date (`ScheduledRunMatcher`, `BankHolidayCalendar`), reads the day's shifts once (`RotaRosterLookup`), and creates the jobs for the one rostered rider (`ScheduledRunInstantiator`) or records why not in `scheduled_job_schedule_runs`
+- `app/Services/ScheduledJobs/SystemUser.php` — the `users` row automatic work is recorded against (`plasma-system@system.invalid`); it has no Google id, so it cannot sign in
 - `app/Services/Directory/VolunteerDirectoryService.php` — filter cached Three Rings volunteers by name, role, area
 - `app/Services/Bikes/BikeLogService.php` — search bikes by registration; load mileage history
 - `app/Http/Controllers/Api/DirectoryController.php` — directory HTTP surface (`view-directory`)
@@ -137,6 +140,8 @@ Do not document routes that are not registered.
 | SQLite `:memory:` | PHPUnit |
 | Cache store (`database`) | Three Rings fresh/stale TTLs; shared across Cloud Run instances |
 
+`config/scheduled_jobs.php` holds the scheduled-run timezone, the system user, and the england-and-wales bank holidays (from gov.uk, 2026–2029). A year with no entries fails closed: the nightly command records nothing and exits 1, so extend the list before it runs out.
+
 Three Rings cache lifetimes (seconds) live under `config/services.php` → `three_rings.cache` (volunteers/directory, shifts). HTTP timeouts: `THREE_RINGS_TIMEOUT_SECONDS` (default 30), `THREE_RINGS_CONNECT_TIMEOUT_SECONDS` (default 5). Shift type shown on a logged-on rider: `THREE_RINGS_SHIFT_TYPE_SOURCE` = `rota` (default, the shift's rota name) or `title` (the shift title); the logon lookup uses a 5s timeout and a single attempt. Rate budget: 15 attempts / 60s fixed window (comments explain BR-005 GET-only and BR-008 stale fallback).
 
 ## Integrations
@@ -170,6 +175,7 @@ Three Rings cache lifetimes (seconds) live under `config/services.php` → `thre
 - Three Rings rate limit or outage → client prefers fresh cache, else stale (BR-008); no write-back to Three Rings
 - Terraform apply without Console OAuth client → you must supply `google_client_id`; TF cannot create the client
 - Cloud Run scale-out races if you migrate on HTTP boot; use the `plasma-api-migrate` job instead
+- Nightly scheduled run: Three Rings shifts unavailable → every schedule with a rota name is recorded `failed` and the command exits 1; a rostered volunteer missing from the directory, a retired blood bike group or any other error fails that schedule only, rolling back all of its jobs; no rider or more than one rider → recorded as skipped and left for the desk. Nothing retries automatically; re-run with `--retry` for the date
 
 ## Conventions
 

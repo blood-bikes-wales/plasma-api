@@ -21,6 +21,7 @@ Already 5NF — keep:
 - `places` as an external geocode snapshot (not a join-dependency problem)
 - `outbound_postcode_area_audits.changes` JSON (event log, not a domain relvar)
 - `scheduled_job_schedules`, `scheduled_job_schedule_service_areas`, `scheduled_job_schedule_jobs` (PLM-46; see §3c)
+- `scheduled_job_schedule_runs`, `scheduled_job_schedule_run_requests` (PLM-47; see §3d)
 
 ## Target ERD
 
@@ -185,7 +186,7 @@ Absence of a handoff row means that end is not a group handover (no nullable gro
 
 ## 3c. Recurring run templates (PLM-46)
 
-A schedule is a reusable template; it never becomes allocatable itself. PLM-47 (midnight auto-create) will read these tables to materialise real `delivery_requests` rows on the days the schedule runs; that instantiation logic is out of scope here.
+A schedule is a reusable template; it never becomes allocatable itself. PLM-47 (midnight auto-create, §3d) reads these tables to create real `delivery_requests` rows on the days the schedule runs.
 
 ### `scheduled_job_schedules`
 
@@ -197,7 +198,7 @@ Predicate: *one recurring-run template header*. Trustee/admin-managed only (`man
 | `name` | varchar | NO | |
 | `runs_bank_holidays` | boolean | NO | default false; combinable with weekday rows and `runs_on_date` |
 | `runs_on_date` | date | YES | Optional single extra date, combinable with the flags/rows above |
-| `rota_title` | varchar | YES | Provisional free text; no Three Rings rota-matching yet (deferred to PLM-47) |
+| `rota_title` | varchar | YES | Three Rings rota name (or shift title, per `THREE_RINGS_SHIFT_TYPE_SOURCE`) matched at 00:01, ignoring case and extra spaces. Blank means the run is never created automatically |
 | `active` | boolean | NO | default true; soft deactivate without losing history. Hard `DELETE` is also supported |
 | `created_by_user_id` | uuid FK → `users` | NO | restrict on delete |
 | `created_at` / `updated_at` | timestamp | YES | |
@@ -232,7 +233,7 @@ Predicate: *one fixed job under a template*. Same facts as a live standard/milk 
 | `schedule_id` | uuid FK → `scheduled_job_schedules` | NO | cascade on delete |
 | `position` | unsigned smallint | NO | default 1; ordering within the schedule |
 | `job_type` | varchar | NO | `standard` \| `milk`; default `standard` |
-| `pickup_time` | time | YES | Template-local time of day (no date) |
+| `pickup_time` | time | NO | London wall-clock time of day (no date); becomes `scheduled_collection_at` on the run date |
 | `sender_party_id` | uuid FK → `parties` | NO | restrict on delete |
 | `mother_party_id` | uuid FK → `parties` | YES | milk jobs only |
 | `milk_millilitres` | unsigned integer | YES | |
@@ -246,6 +247,43 @@ Predicate: *one fixed job under a template*. Same facts as a live standard/milk 
 | `created_at` / `updated_at` | timestamp | YES | |
 
 Keys: PK `id`; index `(schedule_id, position)`.
+
+## 3d. Scheduled run outcomes (PLM-47)
+
+At 00:01 Europe/London `php artisan scheduled-jobs:instantiate` handles every active schedule that runs on the London date. A single date (`runs_on_date`) always runs; on a bank holiday (england-and-wales list in `config/scheduled_jobs.php`) only schedules with `runs_bank_holidays` run, whatever weekday rows they have; otherwise the weekday rows decide. When exactly one volunteer is on the schedule's Three Rings rota for shifts starting that London day, every fixed job becomes a live job in one transaction, created by the system user and assigned to that rider through `delivery_legs.planned_rider_id` (bound to their shift at logon, or at once if they are already on shift). Otherwise nothing is created and the outcome is recorded for the desk (PLM-48).
+
+### `scheduled_job_schedule_runs`
+
+Predicate: *this schedule was handled for this London date with this outcome*. Also the idempotency lock: a second run for the same date does nothing.
+
+| Column | Type | Null | Notes |
+|--------|------|------|-------|
+| `id` | uuid PK | NO | |
+| `schedule_id` | uuid FK → `scheduled_job_schedules` | YES | null on delete, so history survives a deleted template |
+| `schedule_name` | varchar | NO | Snapshot of the template name |
+| `run_date` | date | NO | London calendar date |
+| `outcome` | varchar | NO | `instantiated` \| `skipped_no_rota_title` \| `skipped_no_rider` \| `skipped_multiple_riders` \| `failed` |
+| `rota_title` | varchar | YES | The matched Three Rings label as written there |
+| `detail` | text | YES | Reason or error, at most 1000 characters |
+| `source` | varchar | NO | `system` (nightly) \| `controller` (PLM-48) |
+| `created_by_user_id` | uuid FK → `users` | NO | restrict on delete |
+| `created_at` / `updated_at` | timestamp | YES | |
+
+Keys: PK `id`; unique `(schedule_id, run_date)`; index `(run_date, outcome)`. A non-instantiated row may later become `instantiated` (`--retry` or PLM-48); `instantiated` is final; rows are never deleted.
+
+### `scheduled_job_schedule_run_requests`
+
+Predicate: *this live request was created by this run for template job N*. Carries the "came from a scheduled run" mark instead of a nullable column on `delivery_requests`.
+
+| Column | Type | Null | Notes |
+|--------|------|------|-------|
+| `delivery_request_id` | uuid PK, FK → `delivery_requests` | NO | cascade on delete |
+| `run_id` | uuid FK → `scheduled_job_schedule_runs` | NO | cascade on delete |
+| `position` | unsigned smallint | NO | Template job position |
+
+Keys: PK `delivery_request_id`; unique `(run_id, position)`.
+
+Jobs linked here stay editable after their pickup time even with a planned rider: the run names the rider at 00:01, often after or close to the pickup.
 
 ## 4. Mileage single source of truth
 
@@ -298,6 +336,7 @@ Clients (Plasma Controller) must not need to know about the split. Presenters ke
 | `legNumber` | `delivery_legs.leg_number` |
 | `legs` | Sibling legs when serializing the request aggregate |
 | `serviceAreas` | `delivery_request_service_areas` |
+| `scheduledRun` (`{ runDate, scheduleName, rotaTitle }` or null) | `scheduled_job_schedule_run_requests` → `scheduled_job_schedule_runs` |
 | Places / allocation / collect / deliver / cancel | `delivery_legs` |
 
 List endpoints (`GET /api/jobs/{scope}`) continue to return **top-level** items: one resource per request for multi-leg (with nested `legs`), and the single leg flattened as today for one-leg requests — same outward shape as current parent-vs-standalone listing.
@@ -333,4 +372,5 @@ Logon/logoff request bodies (`startMileage`, `endMileage`) stay the same; `Opera
 - [`app/Models/MileageReading.php`](../../app/Models/MileageReading.php)
 - [`app/Models/Bike.php`](../../app/Models/Bike.php) (`currentMileage`)
 - [`app/Services/ScheduledJobs/ScheduledJobScheduleService.php`](../../app/Services/ScheduledJobs/ScheduledJobScheduleService.php) (PLM-46 recurring run templates)
+- [`app/Services/ScheduledJobs/NightlyScheduledRunService.php`](../../app/Services/ScheduledJobs/NightlyScheduledRunService.php) and [`ScheduledRunInstantiator.php`](../../app/Services/ScheduledJobs/ScheduledRunInstantiator.php) (PLM-47 nightly auto-create)
 - Migrations under `database/migrations/` for `delivery_jobs`, operational shifts, `job_content_types`, `scheduled_job_schedules`

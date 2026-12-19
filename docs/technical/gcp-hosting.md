@@ -14,6 +14,8 @@ A FrankenPHP container that serves Laravel on port 8080:
 |-------|------|
 | Cloud Run service `plasma-api` | HTTPS JSON API (`/up`, `/api/*`) |
 | Cloud Run job `plasma-api-migrate` | `php artisan migrate --force` after each deploy |
+| Cloud Run job `plasma-api-scheduled-jobs` | `php artisan scheduled-jobs:instantiate`: creates the day's jobs from scheduled runs |
+| Cloud Scheduler job `plasma-api-scheduled-jobs` | Starts that job at 00:01 Europe/London as the `plasma-api-scheduler` service account |
 | Cloud SQL PostgreSQL 17 | Users, auth audit logs, cache and jobs tables |
 | Secret Manager | `APP_KEY`, DB password, Google client ID, Three Rings API key |
 
