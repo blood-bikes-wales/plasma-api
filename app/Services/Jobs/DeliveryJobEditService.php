@@ -115,7 +115,9 @@ final class DeliveryJobEditService
                     'recipient' => $leg->recipient,
                     'noRecipient' => $leg->no_recipient,
                     'deliveredAt' => $this->iso($leg->delivered_at),
-                    'cancellationReason' => $leg->cancellation_reason,
+                    'cancellationReasonId' => $leg->cancellation_reason_id,
+                    'cancellationReason' => $leg->cancellation_reason_snapshot,
+                    'cancellationNote' => $leg->cancellation_note,
                     'cancelledAt' => $this->iso($leg->cancelled_at),
                 ])
                 ->all(),

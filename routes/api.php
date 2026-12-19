@@ -3,6 +3,7 @@
 use App\Enums\JobScope;
 use App\Http\Controllers\Api\BikeController;
 use App\Http\Controllers\Api\BloodBikeGroupController;
+use App\Http\Controllers\Api\CancellationReasonController;
 use App\Http\Controllers\Api\DirectoryController;
 use App\Http\Controllers\Api\JobContentTypeController;
 use App\Http\Controllers\Api\JobController;
@@ -151,5 +152,17 @@ Route::middleware(['auth.google', 'roles'])->group(function () {
             ->name('blood-bike-groups.store');
         Route::patch('/blood-bike-groups/{bloodBikeGroup}', [BloodBikeGroupController::class, 'update'])
             ->name('blood-bike-groups.update');
+    });
+
+    Route::middleware('access:view-cancellation-reasons')->group(function () {
+        Route::get('/cancellation-reasons', [CancellationReasonController::class, 'index'])
+            ->name('cancellation-reasons.index');
+    });
+
+    Route::middleware('access:manage-cancellation-reasons')->group(function () {
+        Route::post('/cancellation-reasons', [CancellationReasonController::class, 'store'])
+            ->name('cancellation-reasons.store');
+        Route::patch('/cancellation-reasons/{cancellationReason}', [CancellationReasonController::class, 'update'])
+            ->name('cancellation-reasons.update');
     });
 });

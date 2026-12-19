@@ -203,7 +203,9 @@ class DeliveryJobResource extends JsonResource
                 'deliveredAt' => $leg->delivered_at?->toIso8601String(),
             ],
             'cancellation' => $leg->cancelled_at === null ? null : [
-                'reason' => $leg->cancellation_reason,
+                'reasonId' => $leg->cancellation_reason_id,
+                'reason' => $leg->cancellation_reason_snapshot,
+                'note' => $leg->cancellation_note,
                 'cancelledAt' => $leg->cancelled_at?->toIso8601String(),
             ],
             'waitingForLeg' => $leg->waitingForLeg(),

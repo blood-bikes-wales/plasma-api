@@ -36,7 +36,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'recipient',
     'no_recipient',
     'delivered_at',
-    'cancellation_reason',
+    'cancellation_reason_id',
+    'cancellation_reason_snapshot',
+    'cancellation_note',
     'cancelled_at',
 ])]
 class DeliveryLeg extends Model

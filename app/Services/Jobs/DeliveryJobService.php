@@ -9,6 +9,7 @@ use App\Enums\JobListSortDirection;
 use App\Enums\JobScope;
 use App\Enums\JobStatus;
 use App\Enums\JobType;
+use App\Models\CancellationReason;
 use App\Models\DeliveryLeg;
 use App\Models\DeliveryRequest;
 use App\Models\JobContentType;
@@ -525,7 +526,7 @@ final class DeliveryJobService
 
             $locked->fill([
                 'status' => JobStatus::Cancelled,
-                'cancellation_reason' => $this->normaliseOptionalText($payload['reason'] ?? null),
+                ...$this->cancellationFields($payload),
                 'cancelled_at' => now(),
             ])->save();
 
@@ -657,7 +658,7 @@ final class DeliveryJobService
      */
     private function cancelRelayParent(User $actor, DeliveryRequest $request, array $payload): DeliveryRequest
     {
-        $reason = $this->normaliseOptionalText($payload['reason'] ?? null);
+        $cancellation = $this->cancellationFields($payload);
         $cancelledAt = now();
 
         $legs = DeliveryLeg::query()
@@ -665,14 +666,14 @@ final class DeliveryJobService
             ->lockForUpdate()
             ->get();
 
-        $legs->each(function (DeliveryLeg $leg) use ($reason, $cancelledAt): void {
+        $legs->each(function (DeliveryLeg $leg) use ($cancellation, $cancelledAt): void {
             if ($leg->status === JobStatus::Delivered || $leg->status === JobStatus::Cancelled) {
                 return;
             }
 
             $leg->fill([
                 'status' => JobStatus::Cancelled,
-                'cancellation_reason' => $reason,
+                ...$cancellation,
                 'cancelled_at' => $cancelledAt,
             ])->save();
         });
@@ -687,6 +688,24 @@ final class DeliveryJobService
         ]);
 
         return $this->findRequest($request->refresh());
+    }
+
+    /**
+     * The validated reason is read again under the transaction so the snapshot is
+     * the catalog name at the moment of cancelling.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{cancellation_reason_id: string, cancellation_reason_snapshot: string, cancellation_note: string|null}
+     */
+    private function cancellationFields(array $payload): array
+    {
+        $reason = CancellationReason::query()->findOrFail($payload['reasonId']);
+
+        return [
+            'cancellation_reason_id' => $reason->id,
+            'cancellation_reason_snapshot' => $reason->name,
+            'cancellation_note' => $this->normaliseOptionalText($payload['note'] ?? null),
+        ];
     }
 
     private function syncRelayParentFromLeg(DeliveryLeg $leg): void

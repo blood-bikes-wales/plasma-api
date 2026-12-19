@@ -7,6 +7,7 @@ use App\Enums\JobScope;
 use App\Enums\JobStatus;
 use App\Http\Resources\DeliveryJobResource;
 use App\Models\Bike;
+use App\Models\CancellationReason;
 use App\Models\DeliveryJob;
 use App\Models\DeliveryRequest;
 use App\Models\OperationalShift;
@@ -756,7 +757,7 @@ class RelayDeliveryJobTest extends TestCase
             'leg_number' => 1,
             'reference' => 'JB-0300-L1',
             'cancelled_at' => $status === JobStatus::Cancelled ? $recordedAt : null,
-            'cancellation_reason' => $status === JobStatus::Cancelled ? 'Original reason' : null,
+            'cancellation_reason_snapshot' => $status === JobStatus::Cancelled ? 'Original reason' : null,
             'updated_at' => $recordedAt,
         ]);
         DeliveryJob::factory()->create([
@@ -765,7 +766,7 @@ class RelayDeliveryJobTest extends TestCase
             'leg_number' => 2,
             'reference' => 'JB-0300-L2',
             'cancelled_at' => $status === JobStatus::Cancelled ? $recordedAt : null,
-            'cancellation_reason' => $status === JobStatus::Cancelled ? 'Original reason' : null,
+            'cancellation_reason_snapshot' => $status === JobStatus::Cancelled ? 'Original reason' : null,
             'updated_at' => $recordedAt,
         ]);
 
@@ -773,7 +774,7 @@ class RelayDeliveryJobTest extends TestCase
         $this->mockVerifiedClaims();
 
         $this->withToken('valid-token')
-            ->postJson("/api/jobs/{$requestId}/cancel", ['reason' => 'Changed my mind'])
+            ->postJson("/api/jobs/{$requestId}/cancel", ['reasonId' => CancellationReason::factory()->create()->id])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('action');
 
@@ -783,7 +784,7 @@ class RelayDeliveryJobTest extends TestCase
         $this->assertTrue($request->updated_at->equalTo($recordedAt));
         $this->assertSame(
             $status === JobStatus::Cancelled ? 'Original reason' : null,
-            DeliveryJob::query()->where('request_id', $requestId)->value('cancellation_reason'),
+            DeliveryJob::query()->where('request_id', $requestId)->value('cancellation_reason_snapshot'),
         );
     }
 
@@ -817,7 +818,7 @@ class RelayDeliveryJobTest extends TestCase
             ->assertJsonPath('legs.2.waitingForLeg', 2);
 
         $this->withToken('valid-token')
-            ->postJson("/api/jobs/{$job->id}/cancel", ['reason' => 'No longer needed'])
+            ->postJson("/api/jobs/{$job->id}/cancel", ['reasonId' => CancellationReason::factory()->create()->id])
             ->assertOk()
             ->assertJsonPath('legs.1.waitingForLeg', null)
             ->assertJsonPath('legs.1.allowedActions', []);

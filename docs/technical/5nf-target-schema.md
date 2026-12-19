@@ -17,7 +17,7 @@ Target for bringing Plasma’s domain tables to fifth normal form (5NF / PJ/NF).
 Already 5NF — keep:
 
 - `delivery_job_service_areas` (rename conceptually to `delivery_request_service_areas`)
-- `outbound_postcode_areas`, `service_areas`, `riders`, `bikes`, `users`, `job_content_types`, `blood_bike_groups`
+- `outbound_postcode_areas`, `service_areas`, `riders`, `bikes`, `users`, `job_content_types`, `blood_bike_groups`, `cancellation_reasons`
 - `places` as an external geocode snapshot (not a join-dependency problem)
 - `outbound_postcode_area_audits.changes` JSON (event log, not a domain relvar)
 - `scheduled_job_schedules`, `scheduled_job_schedule_service_areas`, `scheduled_job_schedule_jobs` (PLM-46; see §3c)
@@ -97,7 +97,9 @@ Predicate: *one hop of a request*.
 | `recipient` | varchar | YES | |
 | `no_recipient` | boolean | NO | default false |
 | `delivered_at` | timestamp | YES | |
-| `cancellation_reason` | text | YES | |
+| `cancellation_reason_id` | uuid FK → `cancellation_reasons` | YES | Set on cancel; restrict on delete (retire instead) |
+| `cancellation_reason_snapshot` | varchar(100) | YES | Catalog name at the moment of cancelling, so renames and retirements never change history |
+| `cancellation_note` | text | YES | Optional free text; required when the reason name is exactly `Other` |
 | `cancelled_at` | timestamp | YES | |
 | `created_at` / `updated_at` | timestamp | YES | |
 
@@ -124,7 +126,7 @@ Same shape as today’s pivot; FK target becomes `delivery_requests.id` instead 
 | `contents` | `content_label_snapshot` (+ optional `content_type_id`) |
 | `scheduled_collection_at` / `created_by_user_id` | `delivery_requests` |
 | `collection_*` / `delivery_*` / estimates / `planned_arrival_at` | `delivery_legs` |
-| `operational_shift_id` / `allocated_at` / collect / deliver / cancel fields | `delivery_legs` |
+| `operational_shift_id` / `allocated_at` / collect / deliver / cancel fields | `delivery_legs` (the old free-text `cancellation_reason` becomes `cancellation_note`) |
 | `parent_job_id` / `leg_number` | `request_id` / `leg_number` (always set) |
 
 ## 2. Parties and milk subtype
@@ -183,6 +185,17 @@ Overall collect-from / deliver-to may optionally be a handover with another bloo
 | `name_snapshot` | Historical label; same controlled redundancy as contents |
 
 Absence of a handoff row means that end is not a group handover (no nullable group columns on `delivery_requests`).
+
+## 3b-ii. Cancellation reasons (PLM-59)
+
+| Mechanism | Role |
+|-----------|------|
+| `cancellation_reasons` | Editable catalog (trustee/admin); starter list in `CancellationReasonSeeder` |
+| `delivery_legs.cancellation_reason_id` | Normalized link, set with `cancelled_at` |
+| `delivery_legs.cancellation_reason_snapshot` | Historical label; same controlled redundancy as contents |
+| `delivery_legs.cancellation_note` | Optional free text; required when the reason is `Other` |
+
+Cancellation stays on the leg beside `cancelled_at` (a relay cancel writes the same reason to every open leg), so the reason columns are null exactly when `cancelled_at` is null.
 
 ## 3c. Recurring run templates (PLM-46)
 
