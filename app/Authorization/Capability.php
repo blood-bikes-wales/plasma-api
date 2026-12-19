@@ -23,4 +23,5 @@ enum Capability: string
     case ManageJobContents = 'manage-job-contents';
     case ViewBloodBikeGroups = 'view-blood-bike-groups';
     case ManageBloodBikeGroups = 'manage-blood-bike-groups';
+    case ManageScheduledJobs = 'manage-scheduled-jobs';
 }

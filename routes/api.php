@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\JobContentTypeController;
 use App\Http\Controllers\Api\JobController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\PostcodeAreaController;
+use App\Http\Controllers\Api\ScheduledJobScheduleController;
 use App\Http\Controllers\Api\ServiceAreaController;
 use App\Http\Controllers\Api\ShiftController;
 use App\Http\Controllers\Api\VolunteerController;
@@ -87,6 +88,27 @@ Route::middleware(['auth.google', 'roles'])->group(function () {
             ->whereUuid('job')
             ->name('jobs.schedule');
         Route::post('/jobs/{job}/cancel', [JobController::class, 'cancel'])->name('jobs.cancel');
+    });
+
+    // PLM-46: recurring run templates. Trustee/admin only; never a controller
+    // capability, unlike every other /jobs/* route above. A literal "recurring"
+    // segment never collides with the constrained /jobs/{scope} or /jobs/{job}
+    // routes above (whereIn to JobScope values, whereUuid), and has a different
+    // shape from the existing singular POST /jobs/{job}/schedule (PLM-100).
+    Route::middleware('access:manage-scheduled-jobs')->group(function () {
+        Route::get('/jobs/recurring', [ScheduledJobScheduleController::class, 'index'])
+            ->name('jobs.recurring.index');
+        Route::post('/jobs/recurring', [ScheduledJobScheduleController::class, 'store'])
+            ->name('jobs.recurring.store');
+        Route::get('/jobs/recurring/{schedule}', [ScheduledJobScheduleController::class, 'show'])
+            ->whereUuid('schedule')
+            ->name('jobs.recurring.show');
+        Route::patch('/jobs/recurring/{schedule}', [ScheduledJobScheduleController::class, 'update'])
+            ->whereUuid('schedule')
+            ->name('jobs.recurring.update');
+        Route::delete('/jobs/recurring/{schedule}', [ScheduledJobScheduleController::class, 'destroy'])
+            ->whereUuid('schedule')
+            ->name('jobs.recurring.destroy');
     });
 
     Route::middleware('access:view-postcode-areas')->group(function () {
