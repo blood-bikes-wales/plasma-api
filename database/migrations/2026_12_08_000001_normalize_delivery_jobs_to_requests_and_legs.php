@@ -77,7 +77,12 @@ return new class extends Migration
             $table->string('recipient')->nullable();
             $table->boolean('no_recipient')->default(false);
             $table->timestamp('delivered_at')->nullable();
-            $table->text('cancellation_reason')->nullable();
+            $table->foreignUuid('cancellation_reason_id')
+                ->nullable()
+                ->constrained('cancellation_reasons')
+                ->restrictOnDelete();
+            $table->string('cancellation_reason_snapshot', 100)->nullable();
+            $table->text('cancellation_note')->nullable();
             $table->timestamp('cancelled_at')->nullable();
             $table->timestamps();
 
@@ -306,7 +311,7 @@ return new class extends Migration
             'recipient' => $job->recipient,
             'no_recipient' => (bool) ($job->no_recipient ?? false),
             'delivered_at' => $job->delivered_at,
-            'cancellation_reason' => $job->cancellation_reason,
+            'cancellation_note' => $job->cancellation_reason,
             'cancelled_at' => $job->cancelled_at,
             'created_at' => $job->created_at ?? $now,
             'updated_at' => $job->updated_at ?? $now,
@@ -439,7 +444,7 @@ return new class extends Migration
             'recipient' => $leg->recipient,
             'no_recipient' => $leg->no_recipient,
             'delivered_at' => $leg->delivered_at,
-            'cancellation_reason' => $leg->cancellation_reason,
+            'cancellation_reason' => $leg->cancellation_note ?? $leg->cancellation_reason_snapshot,
             'cancelled_at' => $leg->cancelled_at,
             'parent_job_id' => $parentId,
             'leg_number' => $legNumber,

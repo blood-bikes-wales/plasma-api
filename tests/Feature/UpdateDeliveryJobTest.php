@@ -350,7 +350,7 @@ class UpdateDeliveryJobTest extends TestCase
             'recipient' => 'Dr Patel',
             'no_recipient' => false,
             'delivered_at' => '2026-11-28 10:00:00',
-            'cancellation_reason' => null,
+            'cancellation_reason_snapshot' => null,
             'cancelled_at' => null,
         ]);
 

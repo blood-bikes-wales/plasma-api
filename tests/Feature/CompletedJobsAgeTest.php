@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\JobStatus;
+use App\Models\CancellationReason;
 use App\Models\DeliveryJob;
 use App\Models\DeliveryRequest;
 use App\Models\User;
@@ -236,7 +237,7 @@ class CompletedJobsAgeTest extends TestCase
         $this->fakeDirectory([$this->volunteer('Controller')]);
         $this->mockVerifiedClaims();
         $this->withToken('valid-token')
-            ->postJson("/api/jobs/{$second->id}/cancel", ['reason' => 'Rider unavailable'])
+            ->postJson("/api/jobs/{$second->id}/cancel", ['reasonId' => CancellationReason::factory()->create()->id])
             ->assertOk();
 
         $request = DeliveryRequest::query()->findOrFail($requestId);

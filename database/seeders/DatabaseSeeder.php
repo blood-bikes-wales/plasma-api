@@ -25,5 +25,6 @@ class DatabaseSeeder extends Seeder
         $this->call(OutboundPostcodeAreaSeeder::class);
         $this->call(ServiceAreaThreeRingsRoleSeeder::class);
         $this->call(JobContentTypeSeeder::class);
+        $this->call(CancellationReasonSeeder::class);
     }
 }

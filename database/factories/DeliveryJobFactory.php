@@ -264,7 +264,9 @@ class DeliveryJobFactory extends Factory
             'recipient' => $merged['recipient'] ?? null,
             'no_recipient' => $merged['no_recipient'] ?? false,
             'delivered_at' => $merged['delivered_at'] ?? null,
-            'cancellation_reason' => $merged['cancellation_reason'] ?? null,
+            'cancellation_reason_id' => $merged['cancellation_reason_id'] ?? null,
+            'cancellation_reason_snapshot' => $merged['cancellation_reason_snapshot'] ?? null,
+            'cancellation_note' => $merged['cancellation_note'] ?? null,
             'cancelled_at' => $merged['cancelled_at'] ?? null,
         ];
         if (array_key_exists('created_at', $merged)) {

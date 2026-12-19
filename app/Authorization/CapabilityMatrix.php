@@ -32,7 +32,8 @@ final class CapabilityMatrix
             ],
             Capability::ViewBikes,
             Capability::ViewJobContents,
-            Capability::ViewBloodBikeGroups => [
+            Capability::ViewBloodBikeGroups,
+            Capability::ViewCancellationReasons => [
                 Role::Controller,
                 Role::Trustee,
             ],
@@ -47,6 +48,7 @@ final class CapabilityMatrix
             Capability::ManagePostcodeAreas,
             Capability::ManageJobContents,
             Capability::ManageBloodBikeGroups,
+            Capability::ManageCancellationReasons,
             Capability::ManageScheduledJobs => [
                 Role::Trustee,
             ],

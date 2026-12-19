@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Contracts\GoogleIdTokenVerifier;
 use App\Enums\JobStatus;
 use App\Models\Bike;
+use App\Models\CancellationReason;
 use App\Models\DeliveryJob;
 use App\Models\OperationalShift;
 use App\Models\Rider;
@@ -243,15 +244,21 @@ class JobLifecycleTest extends TestCase
     public function test_a_controller_can_cancel_an_in_progress_job(): void
     {
         $job = DeliveryJob::factory()->allocated()->create();
+        $reason = CancellationReason::factory()->create(['name' => 'Caller cancelled']);
 
         $this->fakeDirectory($this->volunteer('Controller'));
         $this->mockVerifiedClaims();
 
         $this->withToken('valid-token')
-            ->postJson("/api/jobs/{$job->id}/cancel", ['reason' => 'Sender withdrew request'])
+            ->postJson("/api/jobs/{$job->id}/cancel", [
+                'reasonId' => $reason->id,
+                'note' => 'Sender withdrew request',
+            ])
             ->assertOk()
             ->assertJsonPath('status', JobStatus::Cancelled->value)
-            ->assertJsonPath('cancellation.reason', 'Sender withdrew request')
+            ->assertJsonPath('cancellation.reasonId', $reason->id)
+            ->assertJsonPath('cancellation.reason', 'Caller cancelled')
+            ->assertJsonPath('cancellation.note', 'Sender withdrew request')
             ->assertJsonPath('allowedActions', []);
     }
 
