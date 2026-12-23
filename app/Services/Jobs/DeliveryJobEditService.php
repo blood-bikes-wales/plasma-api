@@ -995,11 +995,21 @@ final class DeliveryJobEditService
         $latitude = (float) $location['latitude'];
         $longitude = (float) $location['longitude'];
 
+        $what3words = $location['what3words'] ?? null;
+
         $query = Place::query()
             ->where('external_id', $externalId)
             ->where('address', $address)
             ->where('latitude', $latitude)
             ->where('longitude', $longitude);
+
+        if ($what3words === null) {
+            $query->whereNull('what3words');
+        }
+
+        if ($what3words !== null) {
+            $query->where('what3words', $what3words);
+        }
 
         if ($postcode === null) {
             $query->whereNull('postcode');
@@ -1020,6 +1030,7 @@ final class DeliveryJobEditService
             'postcode' => $postcode,
             'latitude' => $latitude,
             'longitude' => $longitude,
+            'what3words' => $location['what3words'] ?? null,
         ]);
     }
 
@@ -1209,7 +1220,7 @@ final class DeliveryJobEditService
     }
 
     /**
-     * @return array{placeId: ?string, address: ?string, postcode: ?string, latitude: ?float, longitude: ?float}|null
+     * @return array{placeId: ?string, address: ?string, postcode: ?string, latitude: ?float, longitude: ?float, what3words: ?string}|null
      */
     private function placeSnapshot(?Place $place): ?array
     {
@@ -1223,6 +1234,7 @@ final class DeliveryJobEditService
             'postcode' => $place->postcode,
             'latitude' => $place->latitude,
             'longitude' => $place->longitude,
+            'what3words' => $place->what3words,
         ];
     }
 

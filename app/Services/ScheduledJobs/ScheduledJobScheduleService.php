@@ -262,6 +262,7 @@ final class ScheduledJobScheduleService
                 'postcode' => $location['postcode'] ?? null,
                 'latitude' => $location['latitude'],
                 'longitude' => $location['longitude'],
+                'what3words' => $location['what3words'] ?? null,
             ]);
         }
 
@@ -269,6 +270,7 @@ final class ScheduledJobScheduleService
             'address' => $location['address'],
             'latitude' => $location['latitude'],
             'longitude' => $location['longitude'],
+            'what3words' => $location['what3words'] ?? null,
         ]);
         $place->save();
 

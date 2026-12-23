@@ -9,6 +9,7 @@ use App\Http\Resources\ScheduledJobScheduleResource;
 use App\Models\ScheduledJobSchedule;
 use App\Models\User;
 use App\Services\ScheduledJobs\ScheduledJobScheduleService;
+use App\Services\What3words\MapLocationResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -21,6 +22,7 @@ class ScheduledJobScheduleController extends Controller
 {
     public function __construct(
         private readonly ScheduledJobScheduleService $schedules,
+        private readonly MapLocationResolver $locations,
     ) {}
 
     public function index(): JsonResponse
@@ -33,7 +35,10 @@ class ScheduledJobScheduleController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $schedule = $this->schedules->create($user, $request->validated());
+        $schedule = $this->schedules->create(
+            $user,
+            $this->locations->resolveMany($request->validated(), ['jobs.{i}.collection', 'jobs.{i}.delivery']),
+        );
 
         return (new ScheduledJobScheduleResource($schedule))
             ->response()
@@ -52,7 +57,11 @@ class ScheduledJobScheduleController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $updated = $this->schedules->update($user, $schedule, $request->validated());
+        $updated = $this->schedules->update(
+            $user,
+            $schedule,
+            $this->locations->resolveMany($request->validated(), ['jobs.{i}.collection', 'jobs.{i}.delivery']),
+        );
 
         return (new ScheduledJobScheduleResource($updated))->response();
     }

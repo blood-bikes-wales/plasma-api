@@ -82,4 +82,11 @@ return [
             'shifts' => ['fresh' => 300, 'stale' => 3600],
         ],
     ],
+
+    'what3words' => [
+        'key' => env('WHAT3WORDS_API_KEY'),
+        'base_url' => env('WHAT3WORDS_BASE_URL', 'https://api.what3words.com/v3'),
+        'timeout_seconds' => 8,
+        'requests_per_minute' => 120,
+    ],
 ];

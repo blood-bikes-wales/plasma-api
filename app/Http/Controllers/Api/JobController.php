@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Services\Jobs\DeliveryJobEditService;
 use App\Services\Jobs\DeliveryJobService;
 use App\Services\Users\UserSettingsService;
+use App\Services\What3words\MapLocationResolver;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -29,6 +30,7 @@ class JobController extends Controller
         private readonly DeliveryJobService $jobs,
         private readonly DeliveryJobEditService $edits,
         private readonly UserSettingsService $settings,
+        private readonly MapLocationResolver $locations,
     ) {}
 
     public function index(Request $request, string $scope): JsonResponse
@@ -66,7 +68,10 @@ class JobController extends Controller
         /** @var User $user */
         $user = $request->user();
 
-        $created = $this->jobs->create($user, $request->validated());
+        $created = $this->jobs->create(
+            $user,
+            $this->locations->resolveMany($request->validated(), ['collection', 'delivery']),
+        );
 
         return (new DeliveryJobResource($created))
             ->response()
@@ -79,7 +84,11 @@ class JobController extends Controller
         $user = $request->user();
 
         $resolved = $this->jobs->resolve($job);
-        $updated = $this->edits->update($user, $resolved, $request->validated());
+        $updated = $this->edits->update(
+            $user,
+            $resolved,
+            $this->locations->resolveMany($request->validated(), ['collection', 'delivery']),
+        );
 
         return (new DeliveryJobResource($updated))->response();
     }
@@ -110,7 +119,11 @@ class JobController extends Controller
         $user = $request->user();
 
         $resolved = $this->jobs->resolve($job);
-        $updated = $this->jobs->relay($user, $resolved, $request->validated());
+        $updated = $this->jobs->relay(
+            $user,
+            $resolved,
+            $this->locations->resolveMany($request->validated(), ['rendezvousPoints.{i}']),
+        );
 
         return (new DeliveryJobResource($updated))->response();
     }

@@ -75,6 +75,7 @@ class ScheduledJobScheduleJobResource extends JsonResource
             'postcode' => $place?->postcode,
             'latitude' => $place?->latitude,
             'longitude' => $place?->longitude,
+            'what3words' => $place?->what3words,
             'notes' => $notes,
             'bloodBikeGroup' => $bloodBikeGroup,
         ];

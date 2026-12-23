@@ -116,6 +116,13 @@ variable "three_rings_api_key" {
   }
 }
 
+variable "what3words_api_key" {
+  description = "what3words API key. Empty hides the map picker; convert endpoints then return 503."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "three_rings_base_url" {
   description = "Three Rings API base URL."
   type        = string

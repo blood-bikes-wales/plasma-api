@@ -13,6 +13,7 @@ use App\Models\DeliveryRequest;
 use App\Models\JobContentType;
 use App\Models\OperationalShift;
 use App\Models\Party;
+use App\Models\Place;
 use App\Models\Rider;
 use App\Models\ScheduledJobSchedule;
 use App\Models\ScheduledJobScheduleDay;
@@ -436,6 +437,33 @@ class InstantiateScheduledJobsTest extends TestCase
         $this->assertSame(2500, $milk->milkDetail->milk_millilitres);
         $this->assertNotSame($templates[1]->mother_party_id, $milk->milkDetail->mother_party_id);
         $this->assertSame($templates[1]->motherParty->name, $milk->milkDetail->motherParty->name);
+    }
+
+    public function test_map_picked_locations_keep_their_words_on_created_jobs(): void
+    {
+        $collection = Place::factory()->what3words()->create([
+            'address' => 'Near the farm gate',
+            'latitude' => 51.520850,
+            'longitude' => -3.195520,
+        ]);
+        $delivery = Place::factory()->what3words('index.home.raft')->create([
+            'address' => 'Hospital bay',
+            'latitude' => 51.5068,
+            'longitude' => -3.19,
+        ]);
+        $this->schedule(jobs: [[
+            'collection_place_id' => $collection->id,
+            'delivery_place_id' => $delivery->id,
+        ]]);
+        $this->rostered('Cardiff Run', [self::RIDER]);
+
+        $this->artisan('scheduled-jobs:instantiate')->assertExitCode(0);
+
+        $leg = DeliveryLeg::query()->sole();
+        $this->assertSame('filled.count.soap', $leg->collectionPlace->what3words);
+        $this->assertSame('w3w:filled.count.soap', $leg->collectionPlace->external_id);
+        $this->assertSame('index.home.raft', $leg->deliveryPlace->what3words);
+        $this->assertSame('w3w:index.home.raft', $leg->deliveryPlace->external_id);
     }
 
     public function test_a_dry_run_writes_nothing(): void
