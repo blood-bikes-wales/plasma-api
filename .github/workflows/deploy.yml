@@ -78,6 +78,7 @@ jobs:
         env:
           TF_VAR_google_client_id: ${{ secrets.GOOGLE_CLIENT_ID }}
           TF_VAR_three_rings_api_key: ${{ secrets.THREE_RINGS_API_KEY }}
+          TF_VAR_what3words_api_key: ${{ secrets.WHAT3WORDS_API_KEY }}
         run: |
           set -euo pipefail
           if [ -z "${TF_VAR_google_client_id}" ]; then

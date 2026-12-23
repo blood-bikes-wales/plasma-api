@@ -16,6 +16,7 @@ Plasma API is a thin Laravel JSON layer in front of Google Workspace identity an
 | ID token verifier | `Google\Client::verifyIdToken` | `app/Services/Auth/GoogleApiClientIdTokenVerifier.php` |
 | User + audit models | Persist identity; log auth failures | `app/Models/User.php`, `app/Models/AuthAuditLog.php` |
 | Three Rings client | Read-only directory and shift fetches + cache | `app/Services/ThreeRings/` |
+| what3words client | Server-side proxy for convert and autosuggest; key never leaves the API | `app/Services/What3words/` |
 | Operational shifts | Plasma-owned logon/logoff with bike mileage | `app/Services/Shifts/` |
 | Delivery jobs | Create, relay, lifecycle actions, list by scope | `app/Services/Jobs/` |
 | Volunteer directory | Search Three Rings volunteers (read-only) | `app/Services/Directory/VolunteerDirectoryService.php` |
@@ -72,6 +73,8 @@ Local bypass: `AUTH_DISABLED` only when `APP_ENV` is `local` or `testing`.
 - `app/Contracts/GoogleIdTokenVerifier.php` — verifier interface; bound in `app/Providers/AppServiceProvider.php`
 - `app/Enums/AuthFailureReason.php` — audit failure reasons
 - `app/Services/ThreeRings/ThreeRingsClient.php` — GET-only client (`/directory.json`, `/shift.json`); rate limit, configurable timeouts, fresh/stale cache, structured logging; never writes to Three Rings (BR-005)
+- `app/Services/What3words/What3wordsClient.php` — GET proxy for `convert-to-3wa`, `convert-to-coordinates`, and `autosuggest`; `convert-to-3wa` cached 3600s by coordinates and square centre; words→coordinates is never cached
+- `app/Services/What3words/MapLocationResolver.php` — on job/schedule save, `w3w:` place IDs get server-derived words; Google place IDs store `what3words` as null
 - `app/Services/ThreeRings/Data/Volunteer.php` — Parses live directory volunteer records (code-keyed properties, regional role names)
 - `app/Enums/Role.php` — Maps Three Rings role names to Plasma roles (prefix match for regional riders/trustees; exact match for Controller)
 - `app/Services/Shifts/OperationalShiftService.php` — logon/logoff, one active shift per rider and bike, mileage history on logoff
@@ -122,13 +125,17 @@ Do not document routes that are not registered.
 | GET | `/api/jobs/{scope}` | `auth.google` + any Plasma role | `{ "data": [ DeliveryJob, … ] }` for `active` (New/Allocated/Collected) or `completed` (Delivered/Cancelled). `completed` only lists jobs completed in the last 24 hours (the claimed `delivered_at` / `cancelled_at`, or the server-recorded `updated_at`; either being recent is enough) unless the caller's `settings.showCompletedJobs` is true. `active` is never filtered by date (a job scheduled for a later day is listed). Both lists are ordered by the caller's `settings.jobListSort` (`created_at` or `updated_at`, default `created_at`) in `settings.jobListSortDirection` (`newest` desc or `oldest` asc, default `newest`), then `id` in the same direction |
 | GET | `/api/jobs/{id}` | `auth.google` + any Plasma role (`view-jobs`) | One `DeliveryJob` (uuid; a top-level job or a relay leg) shaped like the list items, never age-filtered; includes opaque `revision` for edit conflict checks; 404 for an unknown or malformed id |
 | GET | `/api/jobs/{id}/edits` | `auth.google` + any Plasma role (`view-jobs`) | `{ "data": [ edit, … ] }` newest first; mother-contact change values redacted without `create-job` |
-| POST | `/api/jobs` | `auth.google` + controller (`create-job`) | Delivery job camelCase (`reference`, `status: New`, Places `collection`/`delivery`); 201. `contents` must be the name of an active `/api/job-contents` entry (422 otherwise) |
+| POST | `/api/jobs` | `auth.google` + controller (`create-job`) | Delivery job camelCase (`reference`, `status: New`, Places `collection`/`delivery`); 201. `contents` must be the name of an active `/api/job-contents` entry (422 otherwise). Map-picked locations use `placeId` `w3w:<words>`; the API re-derives and stores `what3words`. Google place IDs keep `what3words: null` |
 | PATCH | `/api/jobs/{id}` | `auth.google` + controller (`create-job`) | Authorised field corrections (`revision` required; optional `jobDetails` / `collection` / `delivery` / `correctionReason`). Does not allocate, collect, deliver, cancel, or reopen. 409 on stale `revision` |
 | POST | `/api/jobs/{id}/relay` | `auth.google` + controller (`create-job`) | Convert a New job to relay; body `{ rendezvousPoints: [ Places location, … ] }`; creates legs `{reference}-L{n}` |
 | POST | `/api/jobs/{id}/actions/allocate` | `auth.google` + controller (`create-job`) | New → Allocated; body `{ shiftId }` (active operational shift) |
 | POST | `/api/jobs/{id}/actions/collect` | `auth.google` + controller (`create-job`) | Allocated → Collected; body `{ contentsConfirmed, receiptNumber, collectedAt?, tagNumber? }` (`tagNumber` required for milk, prohibited for standard; stored once on `milk_job_details`) |
 | POST | `/api/jobs/{id}/actions/deliver` | `auth.google` + controller (`create-job`) | Collected → Delivered; body `{ recipient, noRecipient?, deliveredAt? }`; `recipient` is required unless `noRecipient` is true, in which case it is ignored and stored as null |
 | POST | `/api/jobs/{id}/cancel` | `auth.google` + controller (`create-job`) | Cancel job (or relay parent + open legs); body `{ reasonId, note? }`. `reasonId` must be an active cancellation reason; `note` (max 2000) is required when the reason is `Other`. Response `cancellation` is `{ reasonId, reason, note, cancelledAt }` |
+| GET | `/api/what3words/status` | `auth.google` + controller (`create-job`) | `{ "enabled": bool }` — true when `WHAT3WORDS_API_KEY` is set |
+| GET | `/api/what3words/convert-to-3wa` | `auth.google` + controller (`create-job`) | Query `lat`, `lng`. Returns `{ words, square, coordinates, nearestPlace, country, language }` |
+| GET | `/api/what3words/convert-to-coordinates` | `auth.google` + controller (`create-job`) | Query `words` (leading `///` allowed). Same square shape as convert-to-3wa |
+| GET | `/api/what3words/autosuggest` | `auth.google` + controller (`create-job`) | Query `input` (three words) and optional `focus=lat,lng`. `{ suggestions: [{ words, nearestPlace, country, rank, distanceToFocusKm }] }`; clipped to GB |
 | GET | `/api/jobs/recurring` | `auth.google` + trustee/admin (`manage-scheduled-jobs`) | `{ "data": [ ScheduledJobSchedule, … ] }` — recurring run templates (PLM-46); never a controller capability |
 | POST | `/api/jobs/recurring` | `auth.google` + trustee/admin (`manage-scheduled-jobs`) | Create a template; body `{ name, runsDays: [monday…sunday, …], runsBankHolidays?, runsOnDate?, rotaTitle?, serviceAreas: [code, …], jobs: [ ScheduledJobScheduleJob, … ] }` → resource `recurrence: { days, bankHolidays, onDate }`; 201 |
 | GET | `/api/jobs/recurring/{schedule}` | `auth.google` + trustee/admin (`manage-scheduled-jobs`) | One `ScheduledJobSchedule` with `jobs` and `serviceAreas` loaded; `whereUuid` so a malformed id is a 404 |
@@ -154,7 +161,8 @@ Three Rings cache lifetimes (seconds) live under `config/services.php` → `thre
 | Plasma Controller SPA | Inbound (CORS + Bearer token) | UI; origins from `FRONTEND_URL` |
 | Google OAuth / Workspace | Inbound token verification | Sign-in identity (`GOOGLE_CLIENT_ID`, `GOOGLE_ALLOWED_DOMAIN`) |
 | Three Rings (`3r.org.uk`) | Outbound GET | Volunteer directory (`directory.json`) and shifts — read-only; roles taken from each volunteer record, not a separate admin API |
-| GCP Secret Manager | Config storage | `APP_KEY`, DB password, OAuth client ID, Three Rings API key |
+| what3words (`api.what3words.com`) | Outbound GET | Convert coordinates/words and autosuggest for map-picked job locations (`WHAT3WORDS_API_KEY`) |
+| GCP Secret Manager | Config storage | `APP_KEY`, DB password, OAuth client ID, Three Rings API key, optional what3words API key |
 
 ## Failure modes
 
@@ -173,6 +181,9 @@ Three Rings cache lifetimes (seconds) live under `config/services.php` → `thre
 - Client `X-Active-Role` (and similar) headers are ignored; roles come only from Three Rings directory lookup plus local `users.is_admin` (surfaced as the `admin` role)
 - Duplicate active shift (same rider or bike), unknown rider, or mileage variance without a reason → 422 with field errors
 - Job locations missing place ID, coordinates, or address → 422 with field errors
+- Map-picked location (`w3w:`) when what3words cannot confirm the words → 422 on `placeId`; nothing is stored
+- what3words proxy: missing key → 503 `what3words_not_configured`; upstream 402 → 402 `what3words_plan_required`; upstream 401/403 → 502 `what3words_key_rejected` (never 401, which would sign the SPA out); 429 → 429; timeout/5xx → 503
+- what3words lookups are limited to 120 requests per user per minute (`what3words_rate_limited`)
 - Unknown job list scope (not `active` or `completed`) → 404
 - Three Rings directory unavailable at logon (and no cache) → 503
 - Three Rings rate limit or outage → client prefers fresh cache, else stale (BR-008); no write-back to Three Rings

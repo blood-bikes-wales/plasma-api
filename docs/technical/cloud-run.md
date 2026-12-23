@@ -65,6 +65,7 @@ Copy outputs into GitHub **Environments** named `staging` and `production`:
 | `GCP_PROJECT_ID` (variable) | `plasma-staging-502110` or `plasma-production` |
 | `GOOGLE_CLIENT_ID` (secret) | OAuth Web client ID (same as Terraform `google_client_id`) |
 | `THREE_RINGS_API_KEY` (secret) | Three Rings API key (required for directory and role resolution) |
+| `WHAT3WORDS_API_KEY` (secret, optional) | what3words API key. Leave the GitHub secret empty to deploy without it; `/api/what3words/status` then returns `enabled: false` and the SPA hides the map picker |
 
 On the production GitHub Environment, require a reviewer so `workflow_dispatch` cannot ship live unattended.
 
@@ -74,6 +75,8 @@ On the production GitHub Environment, require a reviewer so `workflow_dispatch` 
 - **Production:** Actions → Deploy → Run workflow → `production` (uses the `production` environment gate).
 
 Each deploy builds the FrankenPHP image, `terraform apply` with that image, then `gcloud run jobs execute plasma-api-migrate --wait`.
+
+PLM-130 edits `database/migrations/2026_08_29_000001_create_delivery_jobs_table.php` to add nullable `places.what3words`. Staging already ran that migration, so after this change is merged the staging database must be reset (`migrate:fresh` and re-seed). That wipe needs explicit approval before it is run.
 
 Bootstrap must have created the Artifact Registry repository and Cloud SQL instance before the first Actions push.
 

@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\ScheduledJobScheduleController;
 use App\Http\Controllers\Api\ServiceAreaController;
 use App\Http\Controllers\Api\ShiftController;
 use App\Http\Controllers\Api\VolunteerController;
+use App\Http\Controllers\Api\What3wordsController;
 use Illuminate\Support\Facades\Route;
 
 // API routes are prefixed with /api. Application endpoints will be added here.
@@ -88,6 +89,16 @@ Route::middleware(['auth.google', 'roles'])->group(function () {
             ->whereUuid('job')
             ->name('jobs.schedule');
         Route::post('/jobs/{job}/cancel', [JobController::class, 'cancel'])->name('jobs.cancel');
+    });
+
+    Route::middleware('access:create-job')->prefix('what3words')->group(function () {
+        Route::get('/status', [What3wordsController::class, 'status'])->name('what3words.status');
+        Route::get('/convert-to-3wa', [What3wordsController::class, 'convertToThreeWordAddress'])
+            ->name('what3words.convert-to-3wa');
+        Route::get('/convert-to-coordinates', [What3wordsController::class, 'convertToCoordinates'])
+            ->name('what3words.convert-to-coordinates');
+        Route::get('/autosuggest', [What3wordsController::class, 'autosuggest'])
+            ->name('what3words.autosuggest');
     });
 
     // PLM-46: recurring run templates. Trustee/admin only; never a controller

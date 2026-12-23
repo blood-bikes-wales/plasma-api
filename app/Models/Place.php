@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'postcode',
     'latitude',
     'longitude',
+    'what3words',
 ])]
 class Place extends Model
 {

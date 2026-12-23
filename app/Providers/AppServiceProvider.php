@@ -6,6 +6,7 @@ use App\Contracts\GoogleIdTokenVerifier;
 use App\Services\Auth\GoogleApiClientIdTokenVerifier;
 use App\Services\ThreeRings\ThreeRingsClient;
 use App\Services\ThreeRings\ThreeRingsConfig;
+use App\Services\What3words\What3wordsClient;
 use Google\Client;
 use Illuminate\Cache\RateLimiter;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
@@ -43,6 +44,20 @@ class AppServiceProvider extends ServiceProvider
                         $services['contact_email'] ?? '',
                     ),
                 ]),
+            );
+        });
+
+        $this->app->bind(What3wordsClient::class, function (Application $app): What3wordsClient {
+            $config = $app->make('config')->get('services.what3words');
+            $key = $config['key'] ?? null;
+
+            return new What3wordsClient(
+                http: $app->make(HttpFactory::class),
+                cache: $app->make(CacheRepository::class),
+                logger: $app->make(LoggerInterface::class),
+                apiKey: is_string($key) ? $key : null,
+                baseUrl: (string) $config['base_url'],
+                timeoutSeconds: (int) $config['timeout_seconds'],
             );
         });
     }

@@ -3,4 +3,5 @@
 
 google_client_id     = "xxxx.apps.googleusercontent.com"
 three_rings_api_key  = "your-three-rings-api-key"
+# what3words_api_key = "your-what3words-api-key"
 # frontend_url_override = "https://plasma-controller-xxxxx-ew.a.run.app"

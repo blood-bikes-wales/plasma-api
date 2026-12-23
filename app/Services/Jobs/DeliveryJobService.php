@@ -557,6 +557,7 @@ final class DeliveryJobService
                 'postcode' => $postcode,
                 'latitude' => $location['latitude'],
                 'longitude' => $location['longitude'],
+                'what3words' => $location['what3words'] ?? null,
             ]);
         }
 
@@ -564,6 +565,7 @@ final class DeliveryJobService
             'address' => $location['address'],
             'latitude' => $location['latitude'],
             'longitude' => $location['longitude'],
+            'what3words' => $location['what3words'] ?? null,
         ]);
 
         if ($postcode !== null) {
@@ -607,6 +609,7 @@ final class DeliveryJobService
                 'postcode' => $leg->collectionPlace->postcode,
                 'latitude' => $leg->collectionPlace->latitude,
                 'longitude' => $leg->collectionPlace->longitude,
+                'what3words' => $leg->collectionPlace->what3words,
             ],
             ...$rendezvousPoints,
             [
@@ -615,6 +618,7 @@ final class DeliveryJobService
                 'postcode' => $leg->deliveryPlace->postcode,
                 'latitude' => $leg->deliveryPlace->latitude,
                 'longitude' => $leg->deliveryPlace->longitude,
+                'what3words' => $leg->deliveryPlace->what3words,
             ],
         ];
     }

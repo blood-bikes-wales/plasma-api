@@ -37,12 +37,17 @@ locals {
     AUTH_DISABLED         = "false"
   }
 
-  laravel_secrets = {
-    APP_KEY             = google_secret_manager_secret.app_key.secret_id
-    DB_PASSWORD         = google_secret_manager_secret.db_password.secret_id
-    GOOGLE_CLIENT_ID    = google_secret_manager_secret.google_client_id.secret_id
-    THREE_RINGS_API_KEY = google_secret_manager_secret.three_rings_api_key.secret_id
-  }
+  laravel_secrets = merge(
+    {
+      APP_KEY             = google_secret_manager_secret.app_key.secret_id
+      DB_PASSWORD         = google_secret_manager_secret.db_password.secret_id
+      GOOGLE_CLIENT_ID    = google_secret_manager_secret.google_client_id.secret_id
+      THREE_RINGS_API_KEY = google_secret_manager_secret.three_rings_api_key.secret_id
+    },
+    local.what3words_enabled ? {
+      WHAT3WORDS_API_KEY = google_secret_manager_secret.what3words_api_key[0].secret_id
+    } : {},
+  )
 }
 
 resource "google_cloud_run_v2_service" "api" {
@@ -119,6 +124,8 @@ resource "google_cloud_run_v2_service" "api" {
     google_project_iam_member.runtime_sql,
     google_sql_database.plasma,
     google_sql_user.plasma,
+    google_secret_manager_secret.what3words_api_key,
+    google_secret_manager_secret_version.what3words_api_key,
   ]
 }
 
@@ -189,6 +196,8 @@ resource "google_cloud_run_v2_job" "migrate" {
     google_project_iam_member.runtime_sql,
     google_sql_database.plasma,
     google_sql_user.plasma,
+    google_secret_manager_secret.what3words_api_key,
+    google_secret_manager_secret_version.what3words_api_key,
   ]
 }
 
@@ -262,6 +271,8 @@ resource "google_cloud_run_v2_job" "scheduled_jobs" {
     google_project_iam_member.runtime_sql,
     google_sql_database.plasma,
     google_sql_user.plasma,
+    google_secret_manager_secret.what3words_api_key,
+    google_secret_manager_secret_version.what3words_api_key,
   ]
 }
 

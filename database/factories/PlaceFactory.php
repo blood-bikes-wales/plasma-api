@@ -24,4 +24,12 @@ class PlaceFactory extends Factory
             'longitude' => fake()->longitude(-4.5, -2.5),
         ];
     }
+
+    public function what3words(string $words = 'filled.count.soap'): static
+    {
+        return $this->state(fn (): array => [
+            'external_id' => "w3w:{$words}",
+            'what3words' => $words,
+        ]);
+    }
 }
