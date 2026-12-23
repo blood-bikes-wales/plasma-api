@@ -55,8 +55,8 @@ final class OperationalShiftService
     public function logon(
         User $actor,
         int $riderId,
-        ?string $bikeId,
-        ?int $startMileage,
+        string $bikeId,
+        int $startMileage,
         ?string $mileageVarianceReason,
     ): OperationalShift {
         $volunteer = $this->findVolunteer($riderId);
@@ -96,51 +96,12 @@ final class OperationalShiftService
         return $shift;
     }
 
-    /**
-     * Attach a bike to an active shift that was logged on without one.
-     * Does not change when the rider logged on.
-     */
-    public function assignBike(
-        User $actor,
-        OperationalShift $shift,
-        string $bikeId,
-        int $startMileage,
-        ?string $mileageVarianceReason,
-    ): OperationalShift {
-        $volunteer = $this->findVolunteer((int) $shift->loadMissing('rider')->rider->external_id);
-        $reason = $this->normaliseOptionalText($mileageVarianceReason);
-
-        try {
-            $shift = DB::transaction(fn (): OperationalShift => $this->attachBike(
-                $actor,
-                $shift,
-                $volunteer,
-                $bikeId,
-                $startMileage,
-                $reason,
-            ));
-        } catch (UniqueConstraintViolationException) {
-            throw ValidationException::withMessages([
-                'bikeId' => ['This bike already has an active shift.'],
-            ]);
-        }
-
-        Log::info('Bike assigned to an operational shift.', [
-            'shift_id' => $shift->id,
-            'rider_id' => $shift->rider_id,
-            'bike_id' => $shift->bike_id,
-            'user_id' => $actor->id,
-        ]);
-
-        return $shift;
-    }
-
     public function logoff(
         User $actor,
         OperationalShift $shift,
-        ?int $endMileage,
+        int $endMileage,
         ?string $faults,
-        ?BikeKeptAt $bikeKeptAt = null,
+        BikeKeptAt $bikeKeptAt,
         ?string $mileageExplanation = null,
     ): OperationalShift {
         $faults = $this->normaliseOptionalText($faults);
@@ -168,25 +129,22 @@ final class OperationalShiftService
     private function createActiveShift(
         User $actor,
         Volunteer $volunteer,
-        ?string $bikeId,
-        ?int $startMileage,
+        string $bikeId,
+        int $startMileage,
         ?string $reason,
         ?ResolvedRosterShift $roster,
     ): OperationalShift {
-        $bike = $bikeId === null ? null : $this->lockBike($bikeId);
+        $bike = $this->lockBike($bikeId);
         $rider = $this->upsertRider($volunteer);
 
         $this->assertNoActiveShiftForRider($rider->id);
-
-        if ($bike !== null && $startMileage !== null) {
-            $this->assertBikeCanBeUsed($bike, $volunteer, $startMileage, $reason);
-        }
+        $this->assertBikeCanBeUsed($bike, $volunteer, $startMileage, $reason);
 
         $loggedOnAt = now();
 
         $shift = OperationalShift::query()->create([
             'rider_id' => $rider->id,
-            'bike_id' => $bike?->id,
+            'bike_id' => $bike->id,
             'shift_type' => $roster?->label,
             'roster_starts_at' => $roster?->startsAt,
             'roster_ends_at' => $roster?->endsAt,
@@ -194,16 +152,14 @@ final class OperationalShiftService
             'logged_on_by_user_id' => $actor->id,
         ]);
 
-        if ($bike !== null && $startMileage !== null) {
-            $this->recordMileage(
-                $shift,
-                MileageReadingKind::Start,
-                $startMileage,
-                $this->storedMileageVarianceReason($bike, $startMileage, $reason),
-                $loggedOnAt,
-                $actor,
-            );
-        }
+        $this->recordMileage(
+            $shift,
+            MileageReadingKind::Start,
+            $startMileage,
+            $this->storedMileageVarianceReason($bike, $startMileage, $reason),
+            $loggedOnAt,
+            $actor,
+        );
 
         $shift->setRelation('bike', $bike);
         $shift->setRelation('rider', $rider);
@@ -212,47 +168,8 @@ final class OperationalShiftService
         return $shift;
     }
 
-    private function attachBike(
-        User $actor,
-        OperationalShift $shift,
-        Volunteer $volunteer,
-        string $bikeId,
-        int $startMileage,
-        ?string $reason,
-    ): OperationalShift {
-        $locked = $this->lockActiveShift($shift->id);
-
-        if ($locked->bike_id !== null) {
-            throw ValidationException::withMessages([
-                'shift' => ['This shift already has a bike.'],
-            ]);
-        }
-
-        $bike = $this->lockBike($bikeId);
-
-        $this->assertBikeCanBeUsed($bike, $volunteer, $startMileage, $reason);
-
-        $locked->fill([
-            'bike_id' => $bike->id,
-        ])->save();
-
-        $this->recordMileage(
-            $locked,
-            MileageReadingKind::Start,
-            $startMileage,
-            $this->storedMileageVarianceReason($bike, $startMileage, $reason),
-            $locked->logged_on_at,
-            $actor,
-        );
-
-        $locked->setRelation('bike', $bike);
-        $locked->load('startMileageReading');
-
-        return $locked;
-    }
-
     /**
-     * The checks shared by logging on with a bike and assigning one later.
+     * The checks for assigning a bike at logon.
      */
     private function assertBikeCanBeUsed(Bike $bike, Volunteer $volunteer, int $startMileage, ?string $reason): void
     {
@@ -264,32 +181,15 @@ final class OperationalShiftService
     private function completeShift(
         User $actor,
         OperationalShift $shift,
-        ?int $endMileage,
+        int $endMileage,
         ?string $faults,
-        ?BikeKeptAt $bikeKeptAt,
+        BikeKeptAt $bikeKeptAt,
         ?string $mileageExplanation,
     ): OperationalShift {
         $locked = $this->lockActiveShift($shift->id);
         $loggedOffAt = now();
 
         $this->assertLogoffIsAfterLogon($locked, $loggedOffAt);
-
-        if ($locked->bike_id === null) {
-            // Never had a bike: there is no mileage, bike location or reading to record.
-            $locked->fill([
-                'logged_off_at' => $loggedOffAt,
-                'faults' => $faults,
-                'logged_off_by_user_id' => $actor->id,
-            ])->save();
-
-            return $locked;
-        }
-
-        if ($endMileage === null) {
-            throw ValidationException::withMessages([
-                'endMileage' => ['Enter the end mileage.'],
-            ]);
-        }
 
         $startMileage = $locked->startMileage();
         if ($startMileage === null) {
@@ -304,7 +204,7 @@ final class OperationalShiftService
         $locked->fill([
             'logged_off_at' => $loggedOffAt,
             'faults' => $faults,
-            'bike_kept_at' => $bikeKeptAt ?? BikeKeptAt::Lockup,
+            'bike_kept_at' => $bikeKeptAt,
             'logged_off_by_user_id' => $actor->id,
         ])->save();
 

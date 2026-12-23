@@ -38,10 +38,6 @@ class OperationalShiftFactory extends Factory
     public function configure(): static
     {
         return $this->afterCreating(function (OperationalShift $shift): void {
-            if ($shift->bike_id === null) {
-                return;
-            }
-
             $hasStart = $shift->mileageReadings()
                 ->where('kind', MileageReadingKind::Start)
                 ->exists();
@@ -67,10 +63,6 @@ class OperationalShiftFactory extends Factory
     public function withStartMileage(int $mileage, ?string $reason = null): static
     {
         return $this->afterCreating(function (OperationalShift $shift) use ($mileage, $reason): void {
-            if ($shift->bike_id === null) {
-                return;
-            }
-
             MileageReading::query()->updateOrCreate(
                 [
                     'operational_shift_id' => $shift->id,
@@ -87,16 +79,6 @@ class OperationalShiftFactory extends Factory
     }
 
     /**
-     * Indicate that the rider was logged on before a bike was chosen.
-     */
-    public function withoutBike(): static
-    {
-        return $this->state(fn (): array => [
-            'bike_id' => null,
-        ]);
-    }
-
-    /**
      * Indicate that the shift has already been logged off.
      */
     public function loggedOff(?int $endMileage = null, ?string $endReason = null): static
@@ -105,10 +87,6 @@ class OperationalShiftFactory extends Factory
             'logged_off_at' => ($attributes['logged_on_at'] ?? now())->copy()->addHour(),
             'logged_off_by_user_id' => User::factory(),
         ])->afterCreating(function (OperationalShift $shift) use ($endMileage, $endReason): void {
-            if ($shift->bike_id === null) {
-                return;
-            }
-
             $start = $shift->mileageReadings()
                 ->where('kind', MileageReadingKind::Start)
                 ->first();

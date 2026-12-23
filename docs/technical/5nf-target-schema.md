@@ -328,7 +328,7 @@ Keys:
 
 - UK `(operational_shift_id, kind)` — replaces today’s UK on `operational_shift_id` alone
 - Check: `kind IN ('start', 'end')`
-- Bike without mileage (optional bike on shift): no `start`/`end` readings (same as today’s null start/end)
+- Every shift has a bike and a `start` reading at logon; logoff writes the matching `end` reading
 
 `Bike::currentMileage()` continues to read the latest `mileage_readings` row (any kind), so bike log behaviour stays intact.
 

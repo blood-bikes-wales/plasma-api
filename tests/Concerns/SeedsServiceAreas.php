@@ -12,10 +12,12 @@ trait SeedsServiceAreas
         $east = ServiceArea::query()->create([
             'code' => 'E',
             'full_name' => 'East',
+            'three_rings_role' => 'Rider - East',
         ]);
         $northWest = ServiceArea::query()->create([
             'code' => 'NW',
             'full_name' => 'North West',
+            'three_rings_role' => 'Rider - NW',
         ]);
         $inactive = ServiceArea::query()->create([
             'code' => 'X',
