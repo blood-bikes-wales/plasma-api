@@ -6,6 +6,7 @@ use App\Enums\JobType;
 use App\Enums\Weekday;
 use App\Rules\ActiveServiceAreaCode;
 use App\Rules\UkPhoneNumber;
+use App\Support\MilkContents;
 use App\Support\OtherContents;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Arr;
@@ -82,8 +83,6 @@ class StoreScheduledJobScheduleRequest extends FormRequest
             'jobs.*.sender.phone' => ['required', 'string', 'max:50', new UkPhoneNumber],
             'jobs.*.sender.organisation' => ['nullable', 'string', 'max:255'],
             'jobs.*.milkMillilitres' => [
-                'required_if:jobs.*.jobType,milk',
-                'prohibited_if:jobs.*.jobType,standard',
                 'nullable',
                 'integer',
                 'gt:0',
@@ -160,6 +159,28 @@ class StoreScheduledJobScheduleRequest extends FormRequest
                 }
 
                 $isMilk = ($job['jobType'] ?? null) === JobType::Milk->value;
+                if ($isMilk && ! MilkContents::isMilkName($contents)) {
+                    $validator->errors()->add(
+                        "jobs.{$index}.contents",
+                        'A milk job must have Milk contents.',
+                    );
+                }
+
+                $needsMilkQuantity = $isMilk || MilkContents::isMilkName($contents);
+                $milkMillilitres = $job['milkMillilitres'] ?? null;
+                if ($needsMilkQuantity && ($milkMillilitres === null || $milkMillilitres === '')) {
+                    $validator->errors()->add(
+                        "jobs.{$index}.milkMillilitres",
+                        'Enter how much milk is being collected.',
+                    );
+                }
+                if (! $needsMilkQuantity && $milkMillilitres !== null && $milkMillilitres !== '') {
+                    $validator->errors()->add(
+                        "jobs.{$index}.milkMillilitres",
+                        'Milk quantity can only be recorded for milk jobs.',
+                    );
+                }
+
                 if (! $isMilk && filter_var($job['isBereavement'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
                     $validator->errors()->add(
                         "jobs.{$index}.isBereavement",

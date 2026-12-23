@@ -73,6 +73,27 @@ class What3wordsController extends Controller
         ]);
     }
 
+    public function gridSection(Request $request): JsonResponse
+    {
+        $this->limit($request);
+
+        $validated = $request->validate([
+            'south' => ['required', 'numeric', 'between:-90,90'],
+            'west' => ['required', 'numeric', 'between:-180,180'],
+            'north' => ['required', 'numeric', 'between:-90,90', 'gt:south'],
+            'east' => ['required', 'numeric', 'between:-180,180', 'gt:west'],
+        ]);
+
+        return response()->json([
+            'lines' => $this->client->gridSection(
+                (float) $validated['south'],
+                (float) $validated['west'],
+                (float) $validated['north'],
+                (float) $validated['east'],
+            ),
+        ]);
+    }
+
     private function limit(Request $request): void
     {
         /** @var User $user */

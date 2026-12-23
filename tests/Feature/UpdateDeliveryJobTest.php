@@ -239,6 +239,7 @@ class UpdateDeliveryJobTest extends TestCase
                 'revision' => $this->revision($standard->id),
                 'jobDetails' => [
                     'jobType' => 'milk',
+                    'contents' => 'Milk',
                     'milkMillilitres' => 1250,
                     'isBereavement' => true,
                     'mother' => [
@@ -252,6 +253,48 @@ class UpdateDeliveryJobTest extends TestCase
             ->assertJsonPath('milkMillilitres', 1250)
             ->assertJsonPath('isBereavement', true)
             ->assertJsonPath('mother.name', 'New Mother');
+    }
+
+    public function test_editing_allows_milk_contents_on_standard_job_with_volume_and_rejects_non_milk_on_milk_job(): void
+    {
+        $standard = DeliveryJob::factory()->create();
+        $milk = DeliveryJob::factory()->milk(2500)->create(['contents' => 'Milk']);
+
+        $this->signInAs('Controller');
+
+        $this->withToken('valid-token')
+            ->patchJson("/api/jobs/{$standard->id}", [
+                'revision' => $this->revision($standard->id),
+                'jobDetails' => [
+                    'contents' => 'Milk',
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['jobDetails.milkMillilitres']);
+
+        $this->withToken('valid-token')
+            ->patchJson("/api/jobs/{$standard->id}", [
+                'revision' => $this->revision($standard->id),
+                'jobDetails' => [
+                    'contents' => 'Milk',
+                    'milkMillilitres' => 1500,
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('jobType', 'standard')
+            ->assertJsonPath('contents', 'Milk')
+            ->assertJsonPath('milkMillilitres', 1500)
+            ->assertJsonPath('mother', null);
+
+        $this->withToken('valid-token')
+            ->patchJson("/api/jobs/{$milk->id}", [
+                'revision' => $this->revision($milk->id),
+                'jobDetails' => [
+                    'contents' => 'Samples - Bloods',
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['jobDetails.contents']);
     }
 
     public function test_retired_contents_snapshot_can_remain_unchanged(): void

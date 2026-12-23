@@ -6,6 +6,7 @@ use App\Enums\JobType;
 use App\Rules\ActiveServiceAreaCode;
 use App\Rules\FutureMilkCollection;
 use App\Rules\UkPhoneNumber;
+use App\Support\MilkContents;
 use App\Support\OtherContents;
 use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
@@ -57,12 +58,14 @@ class StoreDeliveryJobRequest extends FormRequest
     public function rules(): array
     {
         $jobType = $this->input('jobType');
+        $contents = is_string($this->input('contents')) ? $this->input('contents') : '';
+        $needsMilkQuantity = $jobType === JobType::Milk->value || MilkContents::isMilkName($contents);
 
         return [
             'jobType' => ['required', Rule::enum(JobType::class)],
             'milkMillilitres' => [
-                Rule::requiredIf($jobType === JobType::Milk->value),
-                Rule::prohibitedIf($jobType === JobType::Standard->value),
+                Rule::requiredIf($needsMilkQuantity),
+                Rule::prohibitedIf(! $needsMilkQuantity),
                 'nullable',
                 'integer',
                 'gt:0',
@@ -139,6 +142,11 @@ class StoreDeliveryJobRequest extends FormRequest
             }
 
             $contents = is_string($this->input('contents')) ? $this->input('contents') : '';
+            $jobType = (string) ($this->input('jobType') ?: JobType::Standard->value);
+            if ($jobType === JobType::Milk->value && ! MilkContents::isMilkName($contents)) {
+                $validator->errors()->add('contents', 'A milk job must have Milk contents.');
+            }
+
             $other = OtherContents::normalise($this->input('otherContents'));
             if (OtherContents::isOtherName($contents) && $other === null) {
                 $validator->errors()->add('otherContents', 'Describe the other contents.');

@@ -12,6 +12,7 @@ use App\Models\ScheduledJobScheduleDay;
 use App\Models\ScheduledJobScheduleJob;
 use App\Models\ServiceArea;
 use App\Models\User;
+use App\Support\MilkContents;
 use App\Support\OtherContents;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -203,6 +204,7 @@ final class ScheduledJobScheduleService
             'organisation' => $sender['organisation'] ?? null,
         ]);
 
+        $contents = (string) $job['contents'];
         $motherPartyId = null;
         $milkMillilitres = null;
         $isBereavement = false;
@@ -216,12 +218,13 @@ final class ScheduledJobScheduleService
             $motherPartyId = $motherParty->id;
             $milkMillilitres = $job['milkMillilitres'];
             $isBereavement = filter_var($job['isBereavement'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        } elseif (MilkContents::isMilkName($contents)) {
+            $milkMillilitres = $job['milkMillilitres'] ?? null;
         }
 
         $collectionPlace = $this->upsertPlace($collection);
         $deliveryPlace = $this->upsertPlace($delivery);
 
-        $contents = (string) $job['contents'];
         $otherContents = OtherContents::isOtherName($contents)
             ? OtherContents::normalise($job['otherContents'] ?? null)
             : null;
