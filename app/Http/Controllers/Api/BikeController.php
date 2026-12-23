@@ -78,6 +78,16 @@ class BikeController extends Controller
         return (new BikeResource($bike))->response();
     }
 
+    public function returnToLockup(Request $request, Bike $bike): JsonResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        $bike = $this->fleet->returnToLockup($user, $bike);
+
+        return (new BikeResource($bike))->response();
+    }
+
     private function hasManagedFilters(mixed $status, mixed $area): bool
     {
         if (is_string($status) && trim($status) !== '') {

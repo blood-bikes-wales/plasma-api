@@ -13,7 +13,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
  * The previous shift's note (`lastShiftNote`, `lastShiftNoteAt`) is only included
  * when the caller eager loaded `latestLoggedOffShift`. Only the log on and bike
  * management endpoints do, so the directory (open to riders and drivers) never
- * exposes it.
+ * exposes it. The same applies to where the bike was kept (`keptAt`) and, when
+ * it is at home, which rider has it.
  *
  * @mixin Bike
  */
@@ -28,6 +29,7 @@ class BikeResource extends JsonResource
     {
         $withNote = $this->relationLoaded('latestLoggedOffShift');
         $note = $withNote ? $this->latestLoggedOffShift?->faults : null;
+        $keptAtHome = $withNote ? $this->keptAtHomeShift() : null;
 
         return [
             'id' => $this->id,
@@ -41,6 +43,11 @@ class BikeResource extends JsonResource
                 'lastShiftNoteAt' => $note === null
                     ? null
                     : $this->latestLoggedOffShift?->logged_off_at?->toIso8601String(),
+                'keptAt' => $this->latestLoggedOffShift?->bike_kept_at?->value,
+                'keptAtHomeByRiderId' => $keptAtHome?->rider === null
+                    ? null
+                    : (string) $keptAtHome->rider->external_id,
+                'keptAtHomeByRiderName' => $keptAtHome?->rider?->name,
             ]),
         ];
     }
