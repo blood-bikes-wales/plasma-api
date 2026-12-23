@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\MileageReadingKind;
 use App\Models\Concerns\HasUuidPrimaryKey;
 use Database\Factories\BikeFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -55,8 +56,7 @@ class Bike extends Model
     }
 
     /**
-     * The most recently finished shift on this bike. Shifts logged on without a
-     * bike have no bike_id, so they never count.
+     * The most recently finished shift on this bike.
      *
      * Not `ofMany()`: Laravel always adds max(id) to it and PostgreSQL has no
      * max(uuid). The correlated subquery picks the newest logged_off_at, with
@@ -104,8 +104,16 @@ class Bike extends Model
     public function currentMileage(): int
     {
         $latest = $this->relationLoaded('mileageReadings')
-            ? $this->mileageReadings->sortByDesc('recorded_at')->first()
-            : $this->mileageReadings()->orderByDesc('recorded_at')->first();
+            ? $this->mileageReadings
+                ->sortBy([
+                    ['recorded_at', 'desc'],
+                    [static fn (MileageReading $reading): int => $reading->kind === MileageReadingKind::End ? 0 : 1, 'asc'],
+                ])
+                ->first()
+            : $this->mileageReadings()
+                ->orderByDesc('recorded_at')
+                ->orderByRaw("CASE WHEN kind = 'end' THEN 0 ELSE 1 END")
+                ->first();
 
         if ($latest !== null) {
             return (int) $latest->mileage;

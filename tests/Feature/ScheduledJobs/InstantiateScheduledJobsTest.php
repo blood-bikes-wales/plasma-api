@@ -7,6 +7,7 @@ use App\Enums\JobStatus;
 use App\Enums\ScheduledRunOutcome;
 use App\Enums\ScheduledRunSource;
 use App\Enums\Weekday;
+use App\Models\Bike;
 use App\Models\BloodBikeGroup;
 use App\Models\DeliveryLeg;
 use App\Models\DeliveryRequest;
@@ -69,8 +70,8 @@ class InstantiateScheduledJobsTest extends TestCase
         Http::fake([
             'www.3r.org.uk/directory.json*' => fn () => Http::response(['volunteers' => [
                 $this->volunteer(100001, 'Alex Morgan', 'Controller', 'rider@bloodbikes.wales'),
-                $this->volunteer(self::RIDER, 'Sam Rees', 'Rider', 'sam@bloodbikes.wales'),
-                $this->volunteer(self::OTHER_RIDER, 'Jo Morgan', 'Rider', 'jo@bloodbikes.wales'),
+                $this->volunteer(self::RIDER, 'Sam Rees', 'Rider - East', 'sam@bloodbikes.wales'),
+                $this->volunteer(self::OTHER_RIDER, 'Jo Morgan', 'Rider - East', 'jo@bloodbikes.wales'),
             ]]),
             'www.3r.org.uk/shift.json*' => fn () => $this->shiftsFail
                 ? Http::response('boom', 500)
@@ -150,7 +151,7 @@ class InstantiateScheduledJobsTest extends TestCase
         $this->schedule();
         $this->rostered('Cardiff Run', [self::RIDER]);
         $rider = Rider::factory()->create(['external_id' => self::RIDER, 'name' => 'Sam Rees']);
-        $shift = OperationalShift::factory()->withoutBike()->create(['rider_id' => $rider->id]);
+        $shift = OperationalShift::factory()->create(['rider_id' => $rider->id]);
 
         $this->artisan('scheduled-jobs:instantiate')->assertExitCode(0);
 
@@ -167,9 +168,15 @@ class InstantiateScheduledJobsTest extends TestCase
         $this->artisan('scheduled-jobs:instantiate')->assertExitCode(0);
         $this->assertSame(JobStatus::New, DeliveryLeg::query()->sole()->status);
 
+        $bike = Bike::factory()->create(['initial_mileage' => 1000]);
+
         $this->mockVerifiedClaims();
         $this->withToken('valid-token')
-            ->postJson('/api/shifts/logon', ['riderId' => (string) self::RIDER])
+            ->postJson('/api/shifts/logon', [
+                'riderId' => (string) self::RIDER,
+                'bikeId' => $bike->id,
+                'startMileage' => 1000,
+            ])
             ->assertCreated();
 
         $leg = DeliveryLeg::query()->sole();

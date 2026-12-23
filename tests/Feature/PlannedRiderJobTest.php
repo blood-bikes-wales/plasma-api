@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Contracts\GoogleIdTokenVerifier;
 use App\Enums\JobStatus;
+use App\Models\Bike;
 use App\Models\DeliveryJob;
 use App\Models\DeliveryLeg;
 use App\Models\JobContentType;
@@ -113,7 +114,7 @@ class PlannedRiderJobTest extends TestCase
         $this->mockVerifiedClaims();
 
         $rider = Rider::factory()->create(['external_id' => 200002, 'name' => 'Sam Rees']);
-        $shift = OperationalShift::factory()->withoutBike()->create(['rider_id' => $rider->id]);
+        $shift = OperationalShift::factory()->create(['rider_id' => $rider->id]);
 
         $this->withToken('valid-token')
             ->postJson('/api/jobs', [
@@ -134,7 +135,7 @@ class PlannedRiderJobTest extends TestCase
         $this->mockVerifiedClaims();
 
         $rider = Rider::factory()->create(['external_id' => 200002, 'name' => 'Sam Rees']);
-        $shift = OperationalShift::factory()->withoutBike()->create(['rider_id' => $rider->id]);
+        $shift = OperationalShift::factory()->create(['rider_id' => $rider->id]);
 
         $created = $this->withToken('valid-token')
             ->postJson('/api/jobs', [
@@ -161,7 +162,7 @@ class PlannedRiderJobTest extends TestCase
 
         $planned = Rider::factory()->create(['external_id' => 200002, 'name' => 'Sam Rees']);
         $other = Rider::factory()->create(['external_id' => 300003, 'name' => 'Jo Morgan']);
-        $otherShift = OperationalShift::factory()->withoutBike()->create(['rider_id' => $other->id]);
+        $otherShift = OperationalShift::factory()->create(['rider_id' => $other->id]);
 
         $created = $this->withToken('valid-token')
             ->postJson('/api/jobs', [
@@ -177,7 +178,7 @@ class PlannedRiderJobTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['shiftId']);
 
-        $plannedShift = OperationalShift::factory()->withoutBike()->create(['rider_id' => $planned->id]);
+        $plannedShift = OperationalShift::factory()->create(['rider_id' => $planned->id]);
 
         $this->withToken('valid-token')
             ->postJson('/api/jobs/'.$created->json('id').'/actions/allocate', ['shiftId' => $plannedShift->id])
@@ -189,7 +190,7 @@ class PlannedRiderJobTest extends TestCase
     public function test_an_unplanned_same_day_job_can_still_be_allocated_to_any_active_shift(): void
     {
         $rider = Rider::factory()->create(['external_id' => 200002, 'name' => 'Sam Rees']);
-        $shift = OperationalShift::factory()->withoutBike()->create(['rider_id' => $rider->id]);
+        $shift = OperationalShift::factory()->create(['rider_id' => $rider->id]);
         $job = DeliveryJob::factory()->create();
 
         $this->fakeDirectory([$this->controller()]);
@@ -226,8 +227,14 @@ class PlannedRiderJobTest extends TestCase
             ->assertCreated()
             ->json('id');
 
+        $bike = Bike::factory()->create(['initial_mileage' => 1000]);
+
         $this->withToken('valid-token')
-            ->postJson('/api/shifts/logon', ['riderId' => '200002'])
+            ->postJson('/api/shifts/logon', [
+                'riderId' => '200002',
+                'bikeId' => $bike->id,
+                'startMileage' => 1000,
+            ])
             ->assertCreated();
 
         $this->assertSame(JobStatus::Allocated, DeliveryJob::query()->findOrFail($today)->status);
@@ -339,7 +346,7 @@ class PlannedRiderJobTest extends TestCase
      */
     private function riderVolunteer(): array
     {
-        return $this->volunteer(200002, 'Sam Rees', 'Rider', 'sam@bloodbikes.wales');
+        return $this->volunteer(200002, 'Sam Rees', 'Rider - East', 'sam@bloodbikes.wales');
     }
 
     /**

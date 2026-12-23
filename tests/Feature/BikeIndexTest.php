@@ -140,24 +140,6 @@ class BikeIndexTest extends TestCase
             ->assertJsonPath('data.0.lastShiftNote', 'Rear brake feels soft');
     }
 
-    public function test_a_shift_logged_on_without_a_bike_never_counts_as_the_latest_shift(): void
-    {
-        $bike = Bike::factory()->create();
-        OperationalShift::factory()->loggedOff()->create([
-            'bike_id' => $bike->id,
-            'faults' => 'Rear brake feels soft',
-            'logged_off_at' => '2026-11-10 17:00:00',
-        ]);
-        OperationalShift::factory()->withoutBike()->loggedOff()->create([
-            'faults' => 'Bikeless shift note',
-            'logged_off_at' => '2026-11-12 18:30:00',
-        ]);
-
-        $this->getBikes()
-            ->assertOk()
-            ->assertJsonPath('data.0.lastShiftNote', 'Rear brake feels soft');
-    }
-
     public function test_notes_are_loaded_without_a_query_per_bike(): void
     {
         foreach (['AA11 AAA', 'BB22 BBB', 'CC33 CCC'] as $registration) {
