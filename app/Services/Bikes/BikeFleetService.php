@@ -2,10 +2,12 @@
 
 namespace App\Services\Bikes;
 
+use App\Enums\BikeKeptAt;
 use App\Models\Bike;
 use App\Models\OperationalShift;
 use App\Models\ServiceArea;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
@@ -34,7 +36,7 @@ final class BikeFleetService
             'user_id' => $actor->id,
         ]);
 
-        return $bike->load(['serviceArea', 'latestLoggedOffShift']);
+        return $bike->load(['serviceArea', 'latestLoggedOffShift.rider']);
     }
 
     /**
@@ -60,7 +62,7 @@ final class BikeFleetService
             'user_id' => $actor->id,
         ]);
 
-        return $bike->load(['serviceArea', 'latestLoggedOffShift']);
+        return $bike->load(['serviceArea', 'latestLoggedOffShift.rider']);
     }
 
     public function retire(User $actor, Bike $bike): Bike
@@ -83,7 +85,39 @@ final class BikeFleetService
             'user_id' => $actor->id,
         ]);
 
-        return $bike->load(['serviceArea', 'latestLoggedOffShift']);
+        return $bike->load(['serviceArea', 'latestLoggedOffShift.rider']);
+    }
+
+    /**
+     * Release a bike kept at home overnight so any rider in its area can use it,
+     * e.g. when it was marked by mistake or has been handed over.
+     */
+    public function returnToLockup(User $actor, Bike $bike): Bike
+    {
+        $shift = DB::transaction(function () use ($bike): OperationalShift {
+            Bike::query()->whereKey($bike->id)->lockForUpdate()->first();
+
+            $shift = $bike->keptAtHomeShift();
+            if ($shift === null) {
+                throw ValidationException::withMessages([
+                    'bike' => ['This bike is not kept at home.'],
+                ]);
+            }
+
+            $shift->fill(['bike_kept_at' => BikeKeptAt::Lockup])->save();
+
+            return $shift;
+        });
+
+        Log::info('Bike returned to lockup.', [
+            'bike_id' => $bike->id,
+            'registration' => $bike->registration,
+            'shift_id' => $shift->id,
+            'rider_id' => $shift->rider_id,
+            'user_id' => $actor->id,
+        ]);
+
+        return $bike->load(['serviceArea', 'latestLoggedOffShift.rider']);
     }
 
     private function requireServiceAreaId(string $code): string

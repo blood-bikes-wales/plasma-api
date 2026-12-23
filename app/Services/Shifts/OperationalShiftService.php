@@ -174,6 +174,7 @@ final class OperationalShiftService
     private function assertBikeCanBeUsed(Bike $bike, Volunteer $volunteer, int $startMileage, ?string $reason): void
     {
         $this->assertNoActiveShiftForBike($bike->id);
+        $this->assertBikeNotKeptAtHomeByAnotherRider($bike, $volunteer);
         $this->assertBikeInRiderArea($bike, $volunteer);
         $this->assertMileageVarianceReason($bike, $startMileage, $reason);
     }
@@ -378,6 +379,21 @@ final class OperationalShiftService
                 'bikeId' => ['This bike already has an active shift.'],
             ]);
         }
+    }
+
+    private function assertBikeNotKeptAtHomeByAnotherRider(Bike $bike, Volunteer $volunteer): void
+    {
+        $kept = $bike->keptAtHomeShift()?->loadMissing('rider');
+
+        if ($kept === null || $kept->rider?->external_id === $volunteer->id) {
+            return;
+        }
+
+        $name = $kept->rider?->name ?? 'another rider';
+
+        throw ValidationException::withMessages([
+            'bikeId' => ["This bike is kept at home overnight by {$name}. Only they can use it until it is returned to lockup."],
+        ]);
     }
 
     private function assertBikeInRiderArea(Bike $bike, Volunteer $volunteer): void

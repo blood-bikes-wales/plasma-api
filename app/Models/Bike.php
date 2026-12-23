@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\BikeKeptAt;
 use App\Enums\MileageReadingKind;
 use App\Models\Concerns\HasUuidPrimaryKey;
 use Database\Factories\BikeFactory;
@@ -79,6 +80,23 @@ class Bike extends Model
                     ->limit(1);
             },
         );
+    }
+
+    /**
+     * The last finished shift when its rider kept the bike at home overnight.
+     * Only that rider may use the bike until it is returned to lockup.
+     */
+    public function keptAtHomeShift(): ?OperationalShift
+    {
+        $latest = $this->relationLoaded('latestLoggedOffShift')
+            ? $this->latestLoggedOffShift
+            : $this->latestLoggedOffShift()->first();
+
+        if ($latest === null || $latest->bike_kept_at !== BikeKeptAt::Home) {
+            return null;
+        }
+
+        return $latest;
     }
 
     /**
