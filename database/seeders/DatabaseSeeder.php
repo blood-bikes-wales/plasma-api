@@ -26,5 +26,6 @@ class DatabaseSeeder extends Seeder
         $this->call(ServiceAreaThreeRingsRoleSeeder::class);
         $this->call(JobContentTypeSeeder::class);
         $this->call(CancellationReasonSeeder::class);
+        $this->call(BloodBikeGroupSeeder::class);
     }
 }
