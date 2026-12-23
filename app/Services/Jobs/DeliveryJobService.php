@@ -21,6 +21,7 @@ use App\Models\Rider;
 use App\Models\ServiceArea;
 use App\Models\User;
 use App\Services\Riders\RiderResolver;
+use App\Support\MilkContents;
 use App\Support\OtherContents;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -130,17 +131,21 @@ final class DeliveryJobService
                 'created_by_user_id' => $actor->id,
             ]);
 
-            if ($jobType === JobType::Milk) {
-                $motherParty = Party::query()->create([
-                    'name' => $this->normaliseOptionalText($mother['name'] ?? null) ?? 'Unknown',
-                    'phone' => $this->normaliseOptionalText($mother['phone'] ?? null) ?? '',
-                    'phone_secondary' => $this->normaliseOptionalText($mother['secondaryPhone'] ?? null),
-                ]);
+            if ($jobType === JobType::Milk || MilkContents::isMilkName($contents)) {
+                $motherPartyId = null;
+                if ($jobType === JobType::Milk) {
+                    $motherParty = Party::query()->create([
+                        'name' => $this->normaliseOptionalText($mother['name'] ?? null) ?? 'Unknown',
+                        'phone' => $this->normaliseOptionalText($mother['phone'] ?? null) ?? '',
+                        'phone_secondary' => $this->normaliseOptionalText($mother['secondaryPhone'] ?? null),
+                    ]);
+                    $motherPartyId = $motherParty->id;
+                }
 
                 MilkJobDetail::query()->create([
                     'delivery_request_id' => $request->id,
                     'milk_millilitres' => $payload['milkMillilitres'],
-                    'mother_party_id' => $motherParty->id,
+                    'mother_party_id' => $motherPartyId,
                 ]);
             }
 

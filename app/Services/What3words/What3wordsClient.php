@@ -119,6 +119,52 @@ final class What3wordsClient
     }
 
     /**
+     * @return list<array{start: array{lat: float, lng: float}, end: array{lat: float, lng: float}}>
+     */
+    public function gridSection(float $south, float $west, float $north, float $east): array
+    {
+        $boundingBox = sprintf('%.6F,%.6F,%.6F,%.6F', $south, $west, $north, $east);
+        $cacheKey = 'what3words:grid:'.$boundingBox;
+        $cached = $this->cache->get($cacheKey);
+
+        if (is_array($cached)) {
+            return $cached;
+        }
+
+        $body = $this->get('/grid-section', [
+            'bounding-box' => $boundingBox,
+        ]);
+
+        $lines = $body['lines'] ?? null;
+        if (! is_array($lines)) {
+            throw What3wordsException::unavailable();
+        }
+
+        $mapped = [];
+        foreach ($lines as $line) {
+            if (! is_array($line)) {
+                throw What3wordsException::unavailable();
+            }
+
+            $start = $this->point($line['start'] ?? null);
+            $end = $this->point($line['end'] ?? null);
+
+            if ($start === null || $end === null) {
+                throw What3wordsException::unavailable();
+            }
+
+            $mapped[] = [
+                'start' => $start,
+                'end' => $end,
+            ];
+        }
+
+        $this->cache->put($cacheKey, $mapped, 3600);
+
+        return $mapped;
+    }
+
+    /**
      * @param  array<string, string>  $query
      * @return array<string, mixed>
      */

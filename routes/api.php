@@ -101,6 +101,8 @@ Route::middleware(['auth.google', 'roles'])->group(function () {
             ->name('what3words.convert-to-coordinates');
         Route::get('/autosuggest', [What3wordsController::class, 'autosuggest'])
             ->name('what3words.autosuggest');
+        Route::get('/grid-section', [What3wordsController::class, 'gridSection'])
+            ->name('what3words.grid-section');
     });
 
     // PLM-46: recurring run templates. Trustee/admin only; never a controller

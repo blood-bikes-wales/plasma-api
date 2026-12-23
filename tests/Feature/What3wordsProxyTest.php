@@ -246,6 +246,52 @@ class What3wordsProxyTest extends TestCase
             ->assertJsonPath('code', 'what3words_rate_limited');
     }
 
+    public function test_grid_section_returns_lines_and_caches_by_bounding_box(): void
+    {
+        $this->signInAs('Controller');
+        Http::fake([
+            'www.3r.org.uk/directory.json*' => Http::response(['volunteers' => [$this->volunteer('Controller')]]),
+            'api.what3words.com/v3/grid-section*' => Http::response([
+                'lines' => [
+                    [
+                        'start' => ['lat' => 51.520833, 'lng' => -3.195543],
+                        'end' => ['lat' => 51.520860, 'lng' => -3.195543],
+                    ],
+                ],
+            ]),
+        ]);
+
+        $url = '/api/what3words/grid-section?south=51.520&west=-3.196&north=51.521&east=-3.195';
+
+        $this->withToken('valid-token')
+            ->getJson($url)
+            ->assertOk()
+            ->assertJsonPath('lines.0.start.lat', 51.520833)
+            ->assertJsonPath('lines.0.end.lng', -3.195543);
+
+        $this->withToken('valid-token')
+            ->getJson($url)
+            ->assertOk();
+
+        $this->assertSame(1, $this->what3wordsCallCount());
+        Http::assertSent(function (Request $request): bool {
+            return str_contains($request->url(), 'grid-section')
+                && $request->hasHeader('X-Api-Key', 'test-w3w-key');
+        });
+    }
+
+    public function test_grid_section_rejects_inverted_bounds(): void
+    {
+        $this->signInAs('Controller');
+        $this->fakeWhat3words();
+
+        $this->withToken('valid-token')
+            ->getJson('/api/what3words/grid-section?south=51.521&west=-3.196&north=51.520&east=-3.195')
+            ->assertUnprocessable();
+
+        $this->assertSame(0, $this->what3wordsCallCount());
+    }
+
     private function configureWhat3words(): void
     {
         config()->set('services.what3words', [

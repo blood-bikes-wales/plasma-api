@@ -8,6 +8,7 @@ use App\Models\DeliveryRequest;
 use App\Rules\ActiveServiceAreaCode;
 use App\Rules\UkPhoneNumber;
 use App\Services\Jobs\DeliveryJobService;
+use App\Support\MilkContents;
 use App\Support\OtherContents;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -120,6 +121,15 @@ class UpdateDeliveryJobRequest extends FormRequest
             $contents = is_string($details['contents'] ?? null)
                 ? $details['contents']
                 : (string) ($this->currentContents() ?? '');
+            if (array_key_exists('jobType', $details) || array_key_exists('contents', $details)) {
+                $job = $this->resolvedJob();
+                $request = $job instanceof DeliveryRequest ? $job : $job->request;
+                $effectiveType = $this->effectiveJobType($request);
+
+                if ($effectiveType === JobType::Milk->value && ! MilkContents::isMilkName($contents)) {
+                    $validator->errors()->add('jobDetails.contents', 'A milk job must have Milk contents.');
+                }
+            }
             $other = array_key_exists('otherContents', $details)
                 ? OtherContents::normalise($details['otherContents'])
                 : OtherContents::normalise($this->currentOtherContents());
@@ -169,8 +179,12 @@ class UpdateDeliveryJobRequest extends FormRequest
         }
 
         if ($has('milkMillilitres')) {
+            $effectiveContents = is_string($details['contents'] ?? null)
+                ? $details['contents']
+                : (string) ($this->currentContents() ?? '');
+            $needsMilkQuantity = $effectiveType === JobType::Milk->value || MilkContents::isMilkName($effectiveContents);
             $rules['jobDetails.milkMillilitres'] = [
-                Rule::prohibitedIf($effectiveType === JobType::Standard->value),
+                Rule::prohibitedIf(! $needsMilkQuantity),
                 'nullable',
                 'integer',
                 'gt:0',

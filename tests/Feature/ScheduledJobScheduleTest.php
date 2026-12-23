@@ -315,6 +315,36 @@ class ScheduledJobScheduleTest extends TestCase
         $this->mockVerifiedClaims();
     }
 
+    public function test_scheduled_job_allows_milk_contents_on_standard_job_with_volume_and_rejects_non_milk_on_milk_job(): void
+    {
+        $this->signInAs('Trustee');
+
+        $standardWithMilk = $this->validPayload();
+        $standardWithMilk['jobs'][0]['contents'] = 'Milk';
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs/recurring', $standardWithMilk)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['jobs.0.milkMillilitres']);
+
+        $standardWithMilk['jobs'][0]['milkMillilitres'] = 1500;
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs/recurring', $standardWithMilk)
+            ->assertCreated()
+            ->assertJsonPath('jobs.0.jobType', 'standard')
+            ->assertJsonPath('jobs.0.contents', 'Milk')
+            ->assertJsonPath('jobs.0.milkMillilitres', 1500);
+
+        $milkWithBloods = $this->validPayload();
+        $milkWithBloods['jobs'][1]['contents'] = 'Samples - Bloods';
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs/recurring', $milkWithBloods)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['jobs.1.contents']);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -372,7 +402,7 @@ class ScheduledJobScheduleTest extends TestCase
                         'latitude' => 51.51,
                         'longitude' => -3.21,
                     ],
-                    'contents' => 'Samples - Bloods',
+                    'contents' => 'Milk',
                 ],
             ],
         ];

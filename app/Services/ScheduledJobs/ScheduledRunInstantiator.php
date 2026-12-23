@@ -179,6 +179,8 @@ final class ScheduledRunInstantiator
                 'phone' => $mother->phone,
                 'secondaryPhone' => $mother->phone_secondary,
             ];
+        } elseif ($job->milk_millilitres !== null) {
+            $payload['milkMillilitres'] = $job->milk_millilitres;
         }
 
         return $payload;

@@ -410,6 +410,7 @@ class PlannedRiderJobTest extends TestCase
         return [
             ...$this->validPayload(),
             'jobType' => 'milk',
+            'contents' => 'Milk',
             'milkMillilitres' => 2500,
             'mother' => [
                 'name' => 'Megan Evans',

@@ -1247,6 +1247,42 @@ class CreateDeliveryJobTest extends TestCase
         ];
     }
 
+    public function test_standard_job_allows_milk_contents_with_volume_and_milk_job_requires_milk_contents(): void
+    {
+        $this->fakeDirectory($this->volunteer('Controller'));
+        $this->mockVerifiedClaims();
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs', [
+                ...$this->validPayload(),
+                'jobType' => 'standard',
+                'contents' => 'Milk',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['milkMillilitres']);
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs', [
+                ...$this->validPayload(),
+                'jobType' => 'standard',
+                'contents' => 'Milk',
+                'milkMillilitres' => 1500,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('jobType', 'standard')
+            ->assertJsonPath('contents', 'Milk')
+            ->assertJsonPath('milkMillilitres', 1500)
+            ->assertJsonPath('mother', null);
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs', [
+                ...$this->milkPayload(),
+                'contents' => 'Samples - Bloods',
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['contents']);
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -1255,6 +1291,7 @@ class CreateDeliveryJobTest extends TestCase
         return [
             ...$this->validPayload(),
             'jobType' => 'milk',
+            'contents' => 'Milk',
             'milkMillilitres' => 2500,
             'mother' => [
                 'name' => 'Megan Evans',
