@@ -255,7 +255,7 @@ class UpdateDeliveryJobTest extends TestCase
             ->assertJsonPath('mother.name', 'New Mother');
     }
 
-    public function test_editing_allows_milk_contents_on_standard_job_with_volume_and_rejects_non_milk_on_milk_job(): void
+    public function test_editing_rejects_milk_contents_on_standard_job_and_non_milk_on_milk_job(): void
     {
         $standard = DeliveryJob::factory()->create();
         $milk = DeliveryJob::factory()->milk(2500)->create(['contents' => 'Milk']);
@@ -270,7 +270,9 @@ class UpdateDeliveryJobTest extends TestCase
                 ],
             ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['jobDetails.milkMillilitres']);
+            ->assertJsonValidationErrors([
+                'jobDetails.contents' => 'Milk transfers must be booked as milk jobs.',
+            ]);
 
         $this->withToken('valid-token')
             ->patchJson("/api/jobs/{$standard->id}", [
@@ -280,11 +282,8 @@ class UpdateDeliveryJobTest extends TestCase
                     'milkMillilitres' => 1500,
                 ],
             ])
-            ->assertOk()
-            ->assertJsonPath('jobType', 'standard')
-            ->assertJsonPath('contents', 'Milk')
-            ->assertJsonPath('milkMillilitres', 1500)
-            ->assertJsonPath('mother', null);
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['jobDetails.milkMillilitres']);
 
         $this->withToken('valid-token')
             ->patchJson("/api/jobs/{$milk->id}", [
@@ -295,6 +294,52 @@ class UpdateDeliveryJobTest extends TestCase
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['jobDetails.contents']);
+    }
+
+    public function test_editing_can_remove_the_mother_from_a_milk_job(): void
+    {
+        $milk = DeliveryJob::factory()->bereavement()->create(['contents' => 'Milk']);
+
+        $this->signInAs('Controller');
+
+        $this->withToken('valid-token')
+            ->patchJson("/api/jobs/{$milk->id}", [
+                'revision' => $this->revision($milk->id),
+                'jobDetails' => [
+                    'mother' => ['name' => 'Partial Only', 'phone' => ''],
+                ],
+            ])
+            ->assertUnprocessable();
+
+        $this->withToken('valid-token')
+            ->patchJson("/api/jobs/{$milk->id}", [
+                'revision' => $this->revision($milk->id),
+                'jobDetails' => [
+                    'mother' => null,
+                    'isBereavement' => true,
+                ],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['jobDetails.isBereavement']);
+
+        $this->withToken('valid-token')
+            ->patchJson("/api/jobs/{$milk->id}", [
+                'revision' => $this->revision($milk->id),
+                'jobDetails' => [
+                    'mother' => null,
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('jobType', 'milk')
+            ->assertJsonPath('milkMillilitres', 2500)
+            ->assertJsonPath('isBereavement', false)
+            ->assertJsonPath('mother', null)
+            ->assertJsonPath('needsMotherContact', false);
+
+        $this->assertDatabaseHas('milk_job_details', [
+            'delivery_request_id' => $milk->request->id,
+            'mother_party_id' => null,
+        ]);
     }
 
     public function test_retired_contents_snapshot_can_remain_unchanged(): void

@@ -17,7 +17,6 @@ use App\Models\ServiceArea;
 use App\Models\User;
 use App\Rules\FutureMilkCollection;
 use App\Services\Riders\RiderResolver;
-use App\Support\MilkContents;
 use App\Support\OtherContents;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -393,12 +392,7 @@ final class DeliveryJobEditService
             $this->applyScheduledCollection($request, $details['scheduledCollectionAt'], $changes);
         }
 
-        if (
-            array_key_exists('milkMillilitres', $details)
-            || array_key_exists('mother', $details)
-            || array_key_exists('jobType', $details)
-            || array_key_exists('contents', $details)
-        ) {
+        if (array_key_exists('milkMillilitres', $details) || array_key_exists('mother', $details) || array_key_exists('jobType', $details)) {
             $this->applyMilkFields($request, $details, $changes);
         }
     }
@@ -556,10 +550,7 @@ final class DeliveryJobEditService
      */
     private function applyMilkFields(DeliveryRequest $request, array $details, array &$changes): void
     {
-        $hasMilkQuantity = $request->job_type === JobType::Milk
-            || MilkContents::isMilkName($request->content_label_snapshot);
-
-        if (! $hasMilkQuantity) {
+        if ($request->job_type !== JobType::Milk) {
             $this->clearMilkDetail($request, $changes);
 
             return;
@@ -577,55 +568,34 @@ final class DeliveryJobEditService
         }
 
         $nextMillilitres = (int) $millilitres;
-
-        if ($request->job_type === JobType::Standard) {
-            $existingMother = $milk?->motherParty;
-            $this->recordChange($changes, 'milkMillilitres', $milk?->milk_millilitres, $nextMillilitres);
-            $this->recordChange($changes, 'mother.name', $existingMother?->name, null);
-            $this->recordChange($changes, 'mother.phone', $existingMother?->phone, null);
-            $this->recordChange($changes, 'mother.secondaryPhone', $existingMother?->phone_secondary, null);
-            $this->recordChange($changes, 'isBereavement', $request->is_bereavement, false);
-            $request->is_bereavement = false;
-
-            if ($milk === null) {
-                $milk = MilkJobDetail::query()->create([
-                    'delivery_request_id' => $request->id,
-                    'milk_millilitres' => $nextMillilitres,
-                    'mother_party_id' => null,
-                ]);
-                $request->setRelation('milkDetail', $milk->setRelation('motherParty', null));
-
-                return;
-            }
-
-            if ((int) $milk->milk_millilitres !== $nextMillilitres || $milk->mother_party_id !== null) {
-                $milk->milk_millilitres = $nextMillilitres;
-                $milk->mother_party_id = null;
-                $milk->save();
-                $milk->setRelation('motherParty', null);
-                $request->setRelation('milkDetail', $milk);
-            }
-
-            return;
-        }
-
-        $motherInput = array_key_exists('mother', $details) ? $details['mother'] : null;
         $existingMother = $milk?->motherParty;
 
-        $motherName = is_array($motherInput)
-            ? $this->normaliseOptionalText($motherInput['name'] ?? null)
-            : $existingMother?->name;
-        $motherPhone = is_array($motherInput)
-            ? $this->normaliseOptionalText($motherInput['phone'] ?? null)
-            : $existingMother?->phone;
-        $motherSecondary = is_array($motherInput)
-            ? $this->normaliseOptionalText($motherInput['secondaryPhone'] ?? null)
-            : $existingMother?->phone_secondary;
+        // `mother: null` removes the mother; an omitted key keeps the current one.
+        $motherInput = array_key_exists('mother', $details) ? $details['mother'] : null;
+        $keepsMother = array_key_exists('mother', $details) ? is_array($motherInput) : $existingMother !== null;
 
-        if ($motherName === null || $motherPhone === null) {
-            throw ValidationException::withMessages([
-                'jobDetails.mother' => ["Enter the mother's name and telephone."],
-            ]);
+        $motherName = null;
+        $motherPhone = null;
+        $motherSecondary = null;
+        if ($keepsMother) {
+            $motherName = is_array($motherInput)
+                ? $this->normaliseOptionalText($motherInput['name'] ?? null)
+                : $existingMother?->name;
+            $motherPhone = is_array($motherInput)
+                ? $this->normaliseOptionalText($motherInput['phone'] ?? null)
+                : $existingMother?->phone;
+            $motherSecondary = is_array($motherInput)
+                ? $this->normaliseOptionalText($motherInput['secondaryPhone'] ?? null)
+                : $existingMother?->phone_secondary;
+
+            if ($motherName === null || $motherPhone === null) {
+                throw ValidationException::withMessages([
+                    'jobDetails.mother' => ["Enter the mother's name and telephone."],
+                ]);
+            }
+        } elseif ($request->is_bereavement && ! array_key_exists('isBereavement', $details)) {
+            $this->recordChange($changes, 'isBereavement', true, false);
+            $request->is_bereavement = false;
         }
 
         $this->recordChange($changes, 'milkMillilitres', $milk?->milk_millilitres, $nextMillilitres);
@@ -633,10 +603,12 @@ final class DeliveryJobEditService
         $this->recordChange($changes, 'mother.phone', $existingMother?->phone, $motherPhone);
         $this->recordChange($changes, 'mother.secondaryPhone', $existingMother?->phone_secondary, $motherSecondary);
 
-        $motherChanged = $existingMother === null
-            || $existingMother->name !== $motherName
-            || $existingMother->phone !== $motherPhone
-            || $existingMother->phone_secondary !== $motherSecondary;
+        $motherChanged = $keepsMother
+            ? $existingMother === null
+                || $existingMother->name !== $motherName
+                || $existingMother->phone !== $motherPhone
+                || $existingMother->phone_secondary !== $motherSecondary
+            : $existingMother !== null;
         $quantityChanged = $milk === null
             || (int) $milk->milk_millilitres !== $nextMillilitres;
 
@@ -646,18 +618,20 @@ final class DeliveryJobEditService
 
         $motherParty = $existingMother;
         if ($motherChanged) {
-            $motherParty = Party::query()->create([
-                'name' => $motherName,
-                'phone' => $motherPhone,
-                'phone_secondary' => $motherSecondary,
-            ]);
+            $motherParty = $keepsMother
+                ? Party::query()->create([
+                    'name' => $motherName,
+                    'phone' => $motherPhone,
+                    'phone_secondary' => $motherSecondary,
+                ])
+                : null;
         }
 
         if ($milk === null) {
             $milk = MilkJobDetail::query()->create([
                 'delivery_request_id' => $request->id,
                 'milk_millilitres' => $nextMillilitres,
-                'mother_party_id' => $motherParty->id,
+                'mother_party_id' => $motherParty?->id,
             ]);
             $request->setRelation('milkDetail', $milk->setRelation('motherParty', $motherParty));
 
@@ -665,7 +639,7 @@ final class DeliveryJobEditService
         }
 
         $milk->milk_millilitres = $nextMillilitres;
-        $milk->mother_party_id = $motherParty->id;
+        $milk->mother_party_id = $motherParty?->id;
         $milk->save();
         $milk->setRelation('motherParty', $motherParty);
         $request->setRelation('milkDetail', $milk);
@@ -1092,22 +1066,6 @@ final class DeliveryJobEditService
     private function assertResultingState(DeliveryRequest $request): void
     {
         if ($request->job_type === JobType::Standard) {
-            if (MilkContents::isMilkName($request->content_label_snapshot)) {
-                if ($request->milkDetail === null) {
-                    throw ValidationException::withMessages([
-                        'jobDetails.milkMillilitres' => ['Enter how much milk is being moved.'],
-                    ]);
-                }
-
-                if ($request->milkDetail->mother_party_id !== null || $request->milkDetail->is_bereavement) {
-                    throw ValidationException::withMessages([
-                        'jobDetails.jobType' => ['A standard job cannot keep mother or bereavement details.'],
-                    ]);
-                }
-
-                return;
-            }
-
             if ($request->milkDetail !== null) {
                 throw ValidationException::withMessages([
                     'jobDetails.jobType' => ['A standard job cannot keep milk details.'],
@@ -1124,7 +1082,17 @@ final class DeliveryJobEditService
         }
 
         $mother = $request->milkDetail->motherParty;
-        if ($mother === null || $mother->name === '' || $mother->phone === '') {
+        if ($mother === null) {
+            if ($request->is_bereavement) {
+                throw ValidationException::withMessages([
+                    'jobDetails.isBereavement' => ['Bereavement can only be recorded on a milk job with a mother.'],
+                ]);
+            }
+
+            return;
+        }
+
+        if ($mother->name === '' || $mother->phone === '') {
             throw ValidationException::withMessages([
                 'jobDetails.mother' => ["Enter the mother's name and telephone."],
             ]);

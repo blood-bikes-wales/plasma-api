@@ -171,16 +171,16 @@ final class ScheduledRunInstantiator
         ];
 
         if ($job->job_type === JobType::Milk) {
-            $mother = $this->party($job->motherParty, 'mother', $job);
             $payload['milkMillilitres'] = $job->milk_millilitres;
-            $payload['isBereavement'] = $job->is_bereavement;
-            $payload['mother'] = [
-                'name' => $mother->name,
-                'phone' => $mother->phone,
-                'secondaryPhone' => $mother->phone_secondary,
-            ];
-        } elseif ($job->milk_millilitres !== null) {
-            $payload['milkMillilitres'] = $job->milk_millilitres;
+            $mother = $job->motherParty;
+            if ($mother !== null) {
+                $payload['isBereavement'] = $job->is_bereavement;
+                $payload['mother'] = [
+                    'name' => $mother->name,
+                    'phone' => $mother->phone,
+                    'secondaryPhone' => $mother->phone_secondary,
+                ];
+            }
         }
 
         return $payload;

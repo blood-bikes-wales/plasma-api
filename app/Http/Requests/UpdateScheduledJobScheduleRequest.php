@@ -8,6 +8,7 @@ use App\Models\ScheduledJobSchedule;
 use App\Rules\ActiveServiceAreaCode;
 use App\Rules\UkPhoneNumber;
 use App\Support\MilkContents;
+use App\Support\MotherContact;
 use App\Support\OtherContents;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Arr;
@@ -116,15 +117,18 @@ class UpdateScheduledJobScheduleRequest extends FormRequest
             'jobs.*.sender.phone' => ['required', 'string', 'max:50', new UkPhoneNumber],
             'jobs.*.sender.organisation' => ['nullable', 'string', 'max:255'],
             'jobs.*.milkMillilitres' => [
+                'required_if:jobs.*.jobType,milk',
+                'prohibited_if:jobs.*.jobType,standard',
                 'nullable',
                 'integer',
                 'gt:0',
                 'max:'.JobType::MAX_MILK_MILLILITRES,
             ],
             'jobs.*.isBereavement' => ['boolean'],
+            // Optional on a milk job: hospital-to-hospital and milk-bank transfers have no mother.
             'jobs.*.mother' => ['prohibited_if:jobs.*.jobType,standard', 'nullable', 'array'],
-            'jobs.*.mother.name' => ['required_if:jobs.*.jobType,milk', 'nullable', 'string', 'max:255'],
-            'jobs.*.mother.phone' => ['required_if:jobs.*.jobType,milk', 'nullable', 'string', 'max:50', new UkPhoneNumber],
+            'jobs.*.mother.name' => ['required_with:jobs.*.mother', 'nullable', 'string', 'max:255'],
+            'jobs.*.mother.phone' => ['required_with:jobs.*.mother', 'nullable', 'string', 'max:50', new UkPhoneNumber],
             'jobs.*.mother.secondaryPhone' => ['nullable', 'string', 'max:50', new UkPhoneNumber],
             'jobs.*.collection' => ['required', 'array'],
             'jobs.*.collection.placeId' => ['required', 'string', 'max:255'],
@@ -199,25 +203,15 @@ class UpdateScheduledJobScheduleRequest extends FormRequest
                     );
                 }
 
-                $needsMilkQuantity = $isMilk || MilkContents::isMilkName($contents);
-                $milkMillilitres = $job['milkMillilitres'] ?? null;
-                if ($needsMilkQuantity && ($milkMillilitres === null || $milkMillilitres === '')) {
-                    $validator->errors()->add(
-                        "jobs.{$index}.milkMillilitres",
-                        'Enter how much milk is being collected.',
-                    );
-                }
-                if (! $needsMilkQuantity && $milkMillilitres !== null && $milkMillilitres !== '') {
-                    $validator->errors()->add(
-                        "jobs.{$index}.milkMillilitres",
-                        'Milk quantity can only be recorded for milk jobs.',
-                    );
+                if (! $isMilk && MilkContents::isMilkName($contents)) {
+                    $validator->errors()->add("jobs.{$index}.contents", MilkContents::STANDARD_JOB_MESSAGE);
                 }
 
-                if (! $isMilk && filter_var($job['isBereavement'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                $hasMother = $isMilk && is_array($job['mother'] ?? null);
+                if (! $hasMother && filter_var($job['isBereavement'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
                     $validator->errors()->add(
                         "jobs.{$index}.isBereavement",
-                        'Bereavement can only be recorded for milk jobs.',
+                        'Bereavement can only be recorded on a milk job with a mother.',
                     );
                 }
             }
@@ -239,8 +233,8 @@ class UpdateScheduledJobScheduleRequest extends FormRequest
             'jobs.*.milkMillilitres.prohibited_if' => 'Milk quantity can only be recorded for milk jobs.',
             'jobs.*.pickupTime.required' => 'Enter a pickup time.',
             'jobs.*.pickupTime.date_format' => 'Enter a pickup time as HH:MM.',
-            'jobs.*.mother.name.required_if' => "Enter the mother's name.",
-            'jobs.*.mother.phone.required_if' => "Enter the mother's phone number.",
+            'jobs.*.mother.name.required_with' => "Enter the mother's name.",
+            'jobs.*.mother.phone.required_with' => "Enter the mother's phone number.",
             'jobs.*.collection.placeId.required' => 'Collection location must include a Google Place ID.',
             'jobs.*.delivery.placeId.required' => 'Delivery location must include a Google Place ID.',
         ];
@@ -351,11 +345,11 @@ class UpdateScheduledJobScheduleRequest extends FormRequest
             return $mother;
         }
 
-        return [
+        return MotherContact::nullIfBlank([
             'name' => $mother['name'] ?? null,
             'phone' => UkPhoneNumber::forStorage($mother['phone'] ?? null),
             'secondaryPhone' => UkPhoneNumber::forStorage($mother['secondaryPhone'] ?? null),
-        ];
+        ]);
     }
 
     private function normaliseLocation(mixed $location): mixed
