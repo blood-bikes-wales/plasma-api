@@ -7,6 +7,7 @@ use App\Rules\ActiveServiceAreaCode;
 use App\Rules\FutureMilkCollection;
 use App\Rules\UkPhoneNumber;
 use App\Support\MilkContents;
+use App\Support\MotherContact;
 use App\Support\OtherContents;
 use Carbon\Carbon;
 use Illuminate\Foundation\Http\FormRequest;
@@ -58,34 +59,35 @@ class StoreDeliveryJobRequest extends FormRequest
     public function rules(): array
     {
         $jobType = $this->input('jobType');
-        $contents = is_string($this->input('contents')) ? $this->input('contents') : '';
-        $needsMilkQuantity = $jobType === JobType::Milk->value || MilkContents::isMilkName($contents);
+        $isMilk = $jobType === JobType::Milk->value;
+        $hasMother = is_array($this->input('mother'));
 
         return [
             'jobType' => ['required', Rule::enum(JobType::class)],
             'milkMillilitres' => [
-                Rule::requiredIf($needsMilkQuantity),
-                Rule::prohibitedIf(! $needsMilkQuantity),
+                Rule::requiredIf($isMilk),
+                Rule::prohibitedIf(! $isMilk),
                 'nullable',
                 'integer',
                 'gt:0',
                 'max:'.JobType::MAX_MILK_MILLILITRES,
             ],
-            // Only a milk job can be a bereavement; on any other type the flag may only be false.
-            'isBereavement' => $jobType === JobType::Milk->value
+            // Only a milk job with a mother can be a bereavement; otherwise the flag may only be false.
+            'isBereavement' => $isMilk && $hasMother
                 ? ['boolean']
                 : ['boolean', 'declined'],
             'sender' => ['required', 'array'],
             'sender.name' => ['required', 'string', 'max:255'],
             'sender.phone' => ['required', 'string', 'max:50', new UkPhoneNumber],
             'sender.organisation' => ['nullable', 'string', 'max:255'],
+            // Optional on a milk job: hospital-to-hospital and milk-bank transfers have no mother.
             'mother' => [
-                Rule::prohibitedIf($jobType !== JobType::Milk->value),
+                Rule::prohibitedIf(! $isMilk),
                 'nullable',
                 'array',
             ],
-            'mother.name' => [Rule::requiredIf($jobType === JobType::Milk->value), 'nullable', 'string', 'max:255'],
-            'mother.phone' => [Rule::requiredIf($jobType === JobType::Milk->value), 'nullable', 'string', 'max:50', new UkPhoneNumber],
+            'mother.name' => [Rule::requiredIf($isMilk && $hasMother), 'nullable', 'string', 'max:255'],
+            'mother.phone' => [Rule::requiredIf($isMilk && $hasMother), 'nullable', 'string', 'max:50', new UkPhoneNumber],
             'mother.secondaryPhone' => ['nullable', 'string', 'max:50', new UkPhoneNumber],
             'collection' => ['required', 'array'],
             'collection.placeId' => ['required', 'string', 'max:255'],
@@ -146,6 +148,9 @@ class StoreDeliveryJobRequest extends FormRequest
             if ($jobType === JobType::Milk->value && ! MilkContents::isMilkName($contents)) {
                 $validator->errors()->add('contents', 'A milk job must have Milk contents.');
             }
+            if ($jobType !== JobType::Milk->value && MilkContents::isMilkName($contents)) {
+                $validator->errors()->add('contents', MilkContents::STANDARD_JOB_MESSAGE);
+            }
 
             $other = OtherContents::normalise($this->input('otherContents'));
             if (OtherContents::isOtherName($contents) && $other === null) {
@@ -188,7 +193,7 @@ class StoreDeliveryJobRequest extends FormRequest
             'milkMillilitres.integer' => 'Milk quantity must be a whole number of millilitres.',
             'milkMillilitres.gt' => 'Milk quantity must be greater than 0.',
             'milkMillilitres.max' => 'Milk quantity must not be more than '.JobType::MAX_MILK_MILLILITRES.' ml.',
-            'isBereavement.declined' => 'Bereavement can only be recorded for milk jobs.',
+            'isBereavement.declined' => 'Bereavement can only be recorded on a milk job with a mother.',
             'mother.prohibited' => "A mother's contact can only be recorded for milk jobs.",
             'scheduledCollectionAt.date' => 'Enter a valid collection date and time.',
             'plannedRiderId.integer' => 'Choose a rider from the directory.',
@@ -246,11 +251,11 @@ class StoreDeliveryJobRequest extends FormRequest
             return $mother;
         }
 
-        return [
+        return MotherContact::nullIfBlank([
             'name' => $mother['name'] ?? null,
             'phone' => UkPhoneNumber::forStorage($mother['phone'] ?? null),
             'secondaryPhone' => UkPhoneNumber::forStorage($mother['secondaryPhone'] ?? $mother['secondary_phone'] ?? null),
-        ];
+        ]);
     }
 
     /**

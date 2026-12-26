@@ -61,6 +61,7 @@ class DeliveryJobResource extends JsonResource
             'milkMillilitres' => $job->milkDetail?->milk_millilitres,
             'tagNumber' => $job->milkDetail?->tag_number,
             'isBereavement' => $job->is_bereavement,
+            'hasMother' => $job->job_type === JobType::Milk && $motherParty !== null,
             'isRelay' => $isRelay,
             'parentJobId' => null,
             'legNumber' => null,
@@ -71,7 +72,7 @@ class DeliveryJobResource extends JsonResource
             ],
             'mother' => $this->when(
                 RequestRoles::hasCapability($httpRequest, Capability::CreateJob),
-                fn () => $job->job_type === JobType::Milk ? [
+                fn () => $job->job_type === JobType::Milk && $motherParty !== null ? [
                     'name' => $motherParty?->name,
                     'phone' => $motherParty?->phone,
                     'secondaryPhone' => $motherParty?->phone_secondary,
@@ -141,6 +142,7 @@ class DeliveryJobResource extends JsonResource
             'milkMillilitres' => $deliveryRequest?->milkDetail?->milk_millilitres,
             'tagNumber' => $deliveryRequest?->milkDetail?->tag_number,
             'isBereavement' => (bool) ($deliveryRequest?->is_bereavement ?? false),
+            'hasMother' => $deliveryRequest?->job_type === JobType::Milk && $motherParty !== null,
             'isRelay' => false,
             'parentJobId' => $leg->apiParentJobId(),
             'legNumber' => $leg->apiLegNumber(),
@@ -151,7 +153,7 @@ class DeliveryJobResource extends JsonResource
             ],
             'mother' => $this->when(
                 RequestRoles::hasCapability($httpRequest, Capability::CreateJob),
-                fn () => $deliveryRequest?->job_type === JobType::Milk ? [
+                fn () => $deliveryRequest?->job_type === JobType::Milk && $motherParty !== null ? [
                     'name' => $motherParty?->name,
                     'phone' => $motherParty?->phone,
                     'secondaryPhone' => $motherParty?->phone_secondary,

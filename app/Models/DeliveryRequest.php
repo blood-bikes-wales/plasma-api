@@ -153,7 +153,8 @@ class DeliveryRequest extends Model
     {
         return $this->job_type === JobType::Milk
             && $this->status === JobStatus::New
-            && $this->scheduled_collection_at === null;
+            && $this->scheduled_collection_at === null
+            && $this->milkDetail?->mother_party_id !== null;
     }
 
     /**

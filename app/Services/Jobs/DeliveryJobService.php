@@ -21,7 +21,6 @@ use App\Models\Rider;
 use App\Models\ServiceArea;
 use App\Models\User;
 use App\Services\Riders\RiderResolver;
-use App\Support\MilkContents;
 use App\Support\OtherContents;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -98,7 +97,7 @@ final class DeliveryJobService
             $deliveryPlace = $this->upsertPlace($delivery);
 
             $jobType = JobType::tryFrom((string) ($payload['jobType'] ?? '')) ?? JobType::Standard;
-            $mother = $jobType === JobType::Milk ? ($payload['mother'] ?? null) : null;
+            $mother = $jobType === JobType::Milk && is_array($payload['mother'] ?? null) ? $payload['mother'] : null;
 
             $senderParty = Party::query()->create([
                 'name' => $sender['name'],
@@ -122,7 +121,7 @@ final class DeliveryJobService
                 'reference' => $reference,
                 'status' => JobStatus::New,
                 'job_type' => $jobType,
-                'is_bereavement' => $jobType === JobType::Milk && filter_var($payload['isBereavement'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'is_bereavement' => $mother !== null && filter_var($payload['isBereavement'] ?? false, FILTER_VALIDATE_BOOLEAN),
                 'sender_party_id' => $senderParty->id,
                 'content_type_id' => $contentTypeId,
                 'content_label_snapshot' => $contents,
@@ -131,15 +130,14 @@ final class DeliveryJobService
                 'created_by_user_id' => $actor->id,
             ]);
 
-            if ($jobType === JobType::Milk || MilkContents::isMilkName($contents)) {
+            if ($jobType === JobType::Milk) {
                 $motherPartyId = null;
-                if ($jobType === JobType::Milk) {
-                    $motherParty = Party::query()->create([
-                        'name' => $this->normaliseOptionalText($mother['name'] ?? null) ?? 'Unknown',
-                        'phone' => $this->normaliseOptionalText($mother['phone'] ?? null) ?? '',
+                if ($mother !== null) {
+                    $motherPartyId = Party::query()->create([
+                        'name' => $this->normaliseOptionalText($mother['name'] ?? null),
+                        'phone' => $this->normaliseOptionalText($mother['phone'] ?? null),
                         'phone_secondary' => $this->normaliseOptionalText($mother['secondaryPhone'] ?? null),
-                    ]);
-                    $motherPartyId = $motherParty->id;
+                    ])->id;
                 }
 
                 MilkJobDetail::query()->create([

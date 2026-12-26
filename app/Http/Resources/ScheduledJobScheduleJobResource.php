@@ -35,7 +35,7 @@ class ScheduledJobScheduleJobResource extends JsonResource
                 'phone' => $job->senderParty?->phone,
                 'organisation' => $job->senderParty?->organisation,
             ],
-            'mother' => $job->job_type->value === 'milk' ? [
+            'mother' => $job->job_type->value === 'milk' && $job->motherParty !== null ? [
                 'name' => $job->motherParty?->name,
                 'phone' => $job->motherParty?->phone,
                 'secondaryPhone' => $job->motherParty?->phone_secondary,

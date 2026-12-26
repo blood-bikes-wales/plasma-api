@@ -9,6 +9,7 @@ use App\Rules\ActiveServiceAreaCode;
 use App\Rules\UkPhoneNumber;
 use App\Services\Jobs\DeliveryJobService;
 use App\Support\MilkContents;
+use App\Support\MotherContact;
 use App\Support\OtherContents;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -129,6 +130,9 @@ class UpdateDeliveryJobRequest extends FormRequest
                 if ($effectiveType === JobType::Milk->value && ! MilkContents::isMilkName($contents)) {
                     $validator->errors()->add('jobDetails.contents', 'A milk job must have Milk contents.');
                 }
+                if ($effectiveType !== JobType::Milk->value && MilkContents::isMilkName($contents)) {
+                    $validator->errors()->add('jobDetails.contents', MilkContents::STANDARD_JOB_MESSAGE);
+                }
             }
             $other = array_key_exists('otherContents', $details)
                 ? OtherContents::normalise($details['otherContents'])
@@ -179,12 +183,8 @@ class UpdateDeliveryJobRequest extends FormRequest
         }
 
         if ($has('milkMillilitres')) {
-            $effectiveContents = is_string($details['contents'] ?? null)
-                ? $details['contents']
-                : (string) ($this->currentContents() ?? '');
-            $needsMilkQuantity = $effectiveType === JobType::Milk->value || MilkContents::isMilkName($effectiveContents);
             $rules['jobDetails.milkMillilitres'] = [
-                Rule::prohibitedIf(! $needsMilkQuantity),
+                Rule::prohibitedIf($effectiveType !== JobType::Milk->value),
                 'nullable',
                 'integer',
                 'gt:0',
@@ -423,11 +423,11 @@ class UpdateDeliveryJobRequest extends FormRequest
         if (array_key_exists('mother', $details)) {
             $mother = $details['mother'];
             if (is_array($mother)) {
-                $normalised['mother'] = [
+                $normalised['mother'] = MotherContact::nullIfBlank([
                     'name' => $mother['name'] ?? null,
                     'phone' => UkPhoneNumber::forStorage($mother['phone'] ?? null),
                     'secondaryPhone' => UkPhoneNumber::forStorage($mother['secondaryPhone'] ?? $mother['secondary_phone'] ?? null),
-                ];
+                ]);
             }
         }
 

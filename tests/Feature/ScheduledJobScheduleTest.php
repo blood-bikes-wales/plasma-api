@@ -315,7 +315,7 @@ class ScheduledJobScheduleTest extends TestCase
         $this->mockVerifiedClaims();
     }
 
-    public function test_scheduled_job_allows_milk_contents_on_standard_job_with_volume_and_rejects_non_milk_on_milk_job(): void
+    public function test_scheduled_milk_contents_are_only_for_milk_jobs(): void
     {
         $this->signInAs('Trustee');
 
@@ -325,16 +325,7 @@ class ScheduledJobScheduleTest extends TestCase
         $this->withToken('valid-token')
             ->postJson('/api/jobs/recurring', $standardWithMilk)
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['jobs.0.milkMillilitres']);
-
-        $standardWithMilk['jobs'][0]['milkMillilitres'] = 1500;
-
-        $this->withToken('valid-token')
-            ->postJson('/api/jobs/recurring', $standardWithMilk)
-            ->assertCreated()
-            ->assertJsonPath('jobs.0.jobType', 'standard')
-            ->assertJsonPath('jobs.0.contents', 'Milk')
-            ->assertJsonPath('jobs.0.milkMillilitres', 1500);
+            ->assertJsonValidationErrors(['jobs.0.contents' => 'Milk transfers must be booked as milk jobs.']);
 
         $milkWithBloods = $this->validPayload();
         $milkWithBloods['jobs'][1]['contents'] = 'Samples - Bloods';
@@ -343,6 +334,38 @@ class ScheduledJobScheduleTest extends TestCase
             ->postJson('/api/jobs/recurring', $milkWithBloods)
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['jobs.1.contents']);
+    }
+
+    public function test_scheduled_milk_job_can_have_no_mother(): void
+    {
+        $this->signInAs('Trustee');
+
+        $payload = $this->validPayload();
+        unset($payload['jobs'][1]['mother']);
+        $payload['jobs'][1]['isBereavement'] = false;
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs/recurring', $payload)
+            ->assertCreated()
+            ->assertJsonPath('jobs.1.jobType', 'milk')
+            ->assertJsonPath('jobs.1.mother', null);
+
+        $partial = $this->validPayload();
+        $partial['jobs'][1]['mother'] = ['name' => 'Megan Evans'];
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs/recurring', $partial)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['jobs.1.mother.phone']);
+
+        $bereavement = $this->validPayload();
+        unset($bereavement['jobs'][1]['mother']);
+        $bereavement['jobs'][1]['isBereavement'] = true;
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs/recurring', $bereavement)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['jobs.1.isBereavement']);
     }
 
     /**

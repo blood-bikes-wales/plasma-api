@@ -571,18 +571,10 @@ class CreateDeliveryJobTest extends TestCase
             ->assertJsonValidationErrors(['scheduledCollectionAt']);
     }
 
-    public function test_a_milk_job_without_the_mothers_name_or_phone_is_rejected(): void
+    public function test_a_milk_job_mother_without_name_or_phone_is_rejected(): void
     {
         $this->fakeDirectory($this->volunteer('Controller'));
         $this->mockVerifiedClaims();
-
-        $payload = $this->milkPayload();
-        unset($payload['mother']);
-
-        $this->withToken('valid-token')
-            ->postJson('/api/jobs', $payload)
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['mother.name', 'mother.phone']);
 
         $payload = $this->milkPayload();
         $payload['mother']['name'] = '';
@@ -700,7 +692,7 @@ class CreateDeliveryJobTest extends TestCase
             ->postJson('/api/jobs', [...$this->validPayload(), 'jobType' => 'standard', 'isBereavement' => true])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['isBereavement'])
-            ->assertJson(['errors' => ['isBereavement' => ['Bereavement can only be recorded for milk jobs.']]]);
+            ->assertJson(['errors' => ['isBereavement' => ['Bereavement can only be recorded on a milk job with a mother.']]]);
 
         // The deployed SPA sends no jobType at all, which means standard.
         $this->withToken('valid-token')
@@ -1247,7 +1239,7 @@ class CreateDeliveryJobTest extends TestCase
         ];
     }
 
-    public function test_standard_job_allows_milk_contents_with_volume_and_milk_job_requires_milk_contents(): void
+    public function test_milk_contents_are_only_for_milk_jobs(): void
     {
         $this->fakeDirectory($this->volunteer('Controller'));
         $this->mockVerifiedClaims();
@@ -1259,7 +1251,7 @@ class CreateDeliveryJobTest extends TestCase
                 'contents' => 'Milk',
             ])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['milkMillilitres']);
+            ->assertJsonValidationErrors(['contents' => 'Milk transfers must be booked as milk jobs.']);
 
         $this->withToken('valid-token')
             ->postJson('/api/jobs', [
@@ -1268,11 +1260,8 @@ class CreateDeliveryJobTest extends TestCase
                 'contents' => 'Milk',
                 'milkMillilitres' => 1500,
             ])
-            ->assertCreated()
-            ->assertJsonPath('jobType', 'standard')
-            ->assertJsonPath('contents', 'Milk')
-            ->assertJsonPath('milkMillilitres', 1500)
-            ->assertJsonPath('mother', null);
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['milkMillilitres']);
 
         $this->withToken('valid-token')
             ->postJson('/api/jobs', [
@@ -1281,6 +1270,71 @@ class CreateDeliveryJobTest extends TestCase
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['contents']);
+    }
+
+    public function test_milk_job_can_be_created_without_a_mother(): void
+    {
+        $this->fakeDirectory($this->volunteer('Controller'));
+        $this->mockVerifiedClaims();
+
+        $payload = $this->milkPayload();
+        unset($payload['mother']);
+
+        $response = $this->withToken('valid-token')
+            ->postJson('/api/jobs', $payload)
+            ->assertCreated()
+            ->assertJsonPath('jobType', 'milk')
+            ->assertJsonPath('milkMillilitres', 2500)
+            ->assertJsonPath('mother', null)
+            ->assertJsonPath('isBereavement', false)
+            ->assertJsonPath('hasMother', false)
+            ->assertJsonPath('needsMotherContact', false);
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs', $this->milkPayload())
+            ->assertCreated()
+            ->assertJsonPath('hasMother', true);
+
+        $this->assertDatabaseHas('milk_job_details', [
+            'delivery_request_id' => $response->json('id'),
+            'mother_party_id' => null,
+        ]);
+    }
+
+    public function test_milk_job_with_a_blank_mother_is_treated_as_no_mother(): void
+    {
+        $this->fakeDirectory($this->volunteer('Controller'));
+        $this->mockVerifiedClaims();
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs', [
+                ...$this->milkPayload(),
+                'mother' => ['name' => '  ', 'phone' => '', 'secondaryPhone' => null],
+            ])
+            ->assertCreated()
+            ->assertJsonPath('mother', null);
+    }
+
+    public function test_milk_job_rejects_a_partial_mother_and_bereavement_without_a_mother(): void
+    {
+        $this->fakeDirectory($this->volunteer('Controller'));
+        $this->mockVerifiedClaims();
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs', [
+                ...$this->milkPayload(),
+                'mother' => ['name' => 'Megan Evans'],
+            ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['mother.phone']);
+
+        $payload = $this->milkPayload();
+        unset($payload['mother']);
+
+        $this->withToken('valid-token')
+            ->postJson('/api/jobs', [...$payload, 'isBereavement' => true])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['isBereavement']);
     }
 
     /**

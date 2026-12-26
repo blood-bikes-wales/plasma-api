@@ -12,7 +12,6 @@ use App\Models\ScheduledJobScheduleDay;
 use App\Models\ScheduledJobScheduleJob;
 use App\Models\ServiceArea;
 use App\Models\User;
-use App\Support\MilkContents;
 use App\Support\OtherContents;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -209,17 +208,16 @@ final class ScheduledJobScheduleService
         $milkMillilitres = null;
         $isBereavement = false;
         if ($jobType === JobType::Milk) {
-            $mother = $job['mother'] ?? [];
-            $motherParty = Party::query()->create([
-                'name' => $mother['name'] ?? 'Unknown',
-                'phone' => $mother['phone'] ?? '',
-                'phone_secondary' => $mother['secondaryPhone'] ?? null,
-            ]);
-            $motherPartyId = $motherParty->id;
             $milkMillilitres = $job['milkMillilitres'];
-            $isBereavement = filter_var($job['isBereavement'] ?? false, FILTER_VALIDATE_BOOLEAN);
-        } elseif (MilkContents::isMilkName($contents)) {
-            $milkMillilitres = $job['milkMillilitres'] ?? null;
+            $mother = $job['mother'] ?? null;
+            if (is_array($mother)) {
+                $motherPartyId = Party::query()->create([
+                    'name' => $mother['name'],
+                    'phone' => $mother['phone'],
+                    'phone_secondary' => $mother['secondaryPhone'] ?? null,
+                ])->id;
+                $isBereavement = filter_var($job['isBereavement'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            }
         }
 
         $collectionPlace = $this->upsertPlace($collection);
