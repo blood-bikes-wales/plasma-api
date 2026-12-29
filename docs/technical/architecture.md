@@ -17,6 +17,7 @@ Plasma API is a thin Laravel JSON layer in front of Google Workspace identity an
 | User + audit models | Persist identity; log auth failures | `app/Models/User.php`, `app/Models/AuthAuditLog.php` |
 | Three Rings client | Read-only directory and shift fetches + cache | `app/Services/ThreeRings/` |
 | what3words client | Server-side proxy for convert, autosuggest, and grid-section; key never leaves the API | `app/Services/What3words/` |
+| Location shares | Time-limited capability links so a collector can pin a pickup without Google login | `app/Services/LocationShares/` |
 | Operational shifts | Plasma-owned logon/logoff with bike mileage | `app/Services/Shifts/` |
 | Delivery jobs | Create, schedule, relay, lifecycle actions, list by scope, field corrections | `app/Services/Jobs/` |
 | Catalogs | Job contents, blood bike groups, cancellation reasons | `app/Services/JobContents/`, `BloodBikeGroups/`, `CancellationReasons/` |
@@ -144,6 +145,11 @@ Do not document routes that are not registered.
 | GET | `/api/what3words/convert-to-coordinates` | `auth.google` + controller (`create-job`) | Query `words` (leading `///` allowed). Same square shape as convert-to-3wa |
 | GET | `/api/what3words/autosuggest` | `auth.google` + controller (`create-job`) | Query `input` (three words) and optional `focus=lat,lng`. `{ suggestions: [{ words, nearestPlace, country, rank, distanceToFocusKm }] }`; clipped to GB |
 | GET | `/api/what3words/grid-section` | `auth.google` + controller (`create-job`) | Query `south`, `west`, `north`, `east` (north > south, east > west). `{ "lines": [ { start: { lat, lng }, end: { lat, lng } }, … ] }` for drawing the map grid |
+| POST | `/api/location-shares` | `auth.google` + controller (`create-job`) | Mint a 2-hour collector link. 201 `{ id, token, expiresAt }`. The raw token is returned once |
+| GET | `/api/location-shares/{id}` | `auth.google` + controller (`create-job`) | `{ id, status, expiresAt, pin }` where `status` is `pending`, `submitted`, `expired`, or `revoked` and `pin` is null or `{ latitude, longitude, submittedAt }` |
+| DELETE | `/api/location-shares/{id}` | `auth.google` + controller (`create-job`) | Revoke a pending link. 204. A submitted pin stays readable |
+| GET | `/api/public/location-share` | none (header `X-Location-Share-Token`) | `{ expiresAt }` when the link is still usable. Unusable links are always 404, never 401 |
+| POST | `/api/public/location-share/pin` | none (header `X-Location-Share-Token`) | Body `{ latitude, longitude }`. Stores the one pin and consumes the link. 204. Outside the UK is 422 and the link stays usable |
 | GET | `/api/service-areas` | `auth.google` + controller or trustee (`view-postcode-areas`) | `{ "data": [ { code, name } ] }` — service areas that have at least one active outbound postcode mapping |
 | GET | `/api/postcode-areas` | `auth.google` + controller or trustee (`view-postcode-areas`) | `{ "data": [ { id, outboundPostcode, areaCode, areaFullName, sortOrder, active, updatedAt } ] }`. Optional `q`. `includeInactive=true` only if the caller also has `manage-postcode-areas` |
 | GET | `/api/postcode-areas/lookup` | `auth.google` + controller or trustee (`view-postcode-areas`) | Query `postcode` (outward or full UK). `{ "data": { outboundPostcode, areaCode, areaFullName } }` or `{ "data": null }` when unknown/inactive |
@@ -203,6 +209,8 @@ Three Rings cache lifetimes (seconds) live under `config/services.php` → `thre
 - Postcode lookup with a missing `postcode` query → 422; unparseable or unmapped postcode → `{ "data": null }`
 - Allocate remains allowed on an Allocated job so the rider can be changed until collect
 - what3words lookups are limited to 120 requests per user per minute (`what3words_rate_limited`)
+- Unusable location share link (missing, unknown, expired, used, or revoked token) is always 404 `location_share_unavailable`, never 401
+- Public location-share requests are limited to 60 per minute keyed on the token header
 - Unknown job list scope (not `active` or `completed`) → 404
 - Three Rings directory unavailable at logon (and no cache) → 503
 - Three Rings rate limit or outage → client prefers fresh cache, else stale (BR-008); no write-back to Three Rings

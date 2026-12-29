@@ -9,9 +9,12 @@ use App\Services\ThreeRings\ThreeRingsConfig;
 use App\Services\What3words\What3wordsClient;
 use Google\Client;
 use Illuminate\Cache\RateLimiter;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Client\Factory as HttpFactory;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter as RateLimiterFacade;
 use Illuminate\Support\ServiceProvider;
 use Psr\Log\LoggerInterface;
 
@@ -67,6 +70,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        RateLimiterFacade::for('location-share', function (Request $request): Limit {
+            $token = $request->header('X-Location-Share-Token');
+            $key = is_string($token) && $token !== '' ? $token : (string) $request->ip();
+
+            return Limit::perMinute(60)->by($key);
+        });
     }
 }

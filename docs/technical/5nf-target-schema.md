@@ -299,6 +299,36 @@ Keys: PK `delivery_request_id`; unique `(run_id, position)`.
 
 Jobs linked here stay editable after their pickup time even with a planned rider: the run names the rider at 00:01, often after or close to the pickup.
 
+## 3e. Collector location shares (PLM-110)
+
+A controller issues a short-lived invitation so the person at a hard-to-find pickup can pin their location. The pin is applied to the job later by the controller, through the normal job create or edit path. These tables do not store what3words words, job ids, or the raw token.
+
+### `location_shares`
+
+Predicate: *a controller issued one time-limited invitation for a person at a pickup to pin their location*.
+
+| Column | Type | Null | Notes |
+|--------|------|------|-------|
+| `id` | uuid PK | NO | |
+| `created_by_user_id` | uuid FK → `users` | NO | restrict on delete |
+| `token_hash` | char(64) | NO | unique; SHA-256 of the raw token |
+| `expires_at` | timestamp | NO | indexed; 2 hours from mint |
+| `revoked_at` | timestamp | YES | set when the controller cancels a pending link |
+| `created_at` / `updated_at` | timestamp | YES | |
+
+Keys: PK `id`; unique `token_hash`; index `expires_at`. Minting deletes rows whose `expires_at` is more than 24 hours in the past.
+
+### `location_share_pins`
+
+Predicate: *this invitation received its one confirmed pin*.
+
+| Column | Type | Null | Notes |
+|--------|------|------|-------|
+| `location_share_id` | uuid PK, FK → `location_shares` | NO | cascade on delete; the primary key makes a second pin impossible |
+| `latitude` | decimal(10,7) | NO | |
+| `longitude` | decimal(10,7) | NO | |
+| `created_at` | timestamp | NO | |
+
 ## 4. Mileage single source of truth
 
 Today log-off writes `operational_shifts.end_mileage` and a 1:1 `mileage_readings` row with the same number. Start mileage lives only on the shift.
