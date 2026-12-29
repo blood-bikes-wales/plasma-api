@@ -18,7 +18,7 @@ Already 5NF — keep:
 
 - `delivery_job_service_areas` (rename conceptually to `delivery_request_service_areas`)
 - `outbound_postcode_areas`, `service_areas`, `riders`, `bikes`, `users`, `job_content_types`, `blood_bike_groups`, `cancellation_reasons`
-- `places` as an external geocode snapshot (not a join-dependency problem)
+- `places` as an external geocode snapshot (not a join-dependency problem). Optional `postcode` is part of that snapshot (`database/migrations/2026_11_27_000001_add_postcode_to_places_table.php`)
 - `outbound_postcode_area_audits.changes` JSON (event log, not a domain relvar)
 - `scheduled_job_schedules`, `scheduled_job_schedule_service_areas`, `scheduled_job_schedule_jobs` (PLM-46; see §3c)
 - `scheduled_job_schedule_runs`, `scheduled_job_schedule_run_requests` (PLM-47; see §3d)
@@ -150,12 +150,12 @@ No global uniqueness on phone/name (same person may be entered afresh per reques
 
 Predicate: *milk-specific attributes of a request*.
 
-| Column | Type | Null |
-|--------|------|------|
-| `delivery_request_id` | uuid PK/FK → `delivery_requests` | NO |
-| `milk_millilitres` | unsigned integer | NO |
-| `mother_party_id` | uuid FK → `parties` | NO |
-| `tag_number` | string | YES (set at collect; one per request) |
+| Column | Type | Null | Notes |
+|--------|------|------|-------|
+| `delivery_request_id` | uuid PK/FK → `delivery_requests` | NO | |
+| `milk_millilitres` | unsigned integer | NO | |
+| `mother_party_id` | uuid FK → `parties` | YES | Null when the milk job is a transfer with no mother (`2026_12_23_000001_make_mother_party_id_nullable_on_milk_job_details_table.php`). A blank mother on create is stored as no mother (`app/Support/MotherContact.php`) |
+| `tag_number` | string | YES | Set at collect; one per request |
 
 Constraints (committed):
 
@@ -170,6 +170,7 @@ Constraints (committed):
 | `job_content_types` | Editable catalog (unchanged) |
 | `content_type_id` | Normalized link when the picker value is known |
 | `content_label_snapshot` | Historical label; survives rename/retire |
+| Reserved `Milk` name | Milk jobs must use catalog contents `Milk`; standard jobs must not (`app/Support/MilkContents.php`). Data fix: `2026_12_24_000001_move_standard_milk_transfers_to_milk_jobs.php` |
 
 Controlled redundancy: snapshot duplicates the catalog name at create time. Pure 5NF would store only the FK; Plasma keeps the snapshot so completed jobs remain readable after catalog edits (matches current API note on `PATCH /api/job-contents/{id}`).
 
