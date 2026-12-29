@@ -20,6 +20,7 @@ class JobContentTypeSeeder extends Seeder
      */
     public const array CONTENTS = [
         'Samples - Bloods',
+        'Samples - Sepsis',
         'Samples - Other',
         'Medication - Prescriptions',
         'Medication - Others',
