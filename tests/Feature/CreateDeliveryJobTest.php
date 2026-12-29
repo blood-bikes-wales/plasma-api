@@ -46,6 +46,14 @@ class CreateDeliveryJobTest extends TestCase
             ['name' => 'Blood samples'],
             ['active' => true, 'sort_order' => 1],
         );
+        JobContentType::query()->firstOrCreate(
+            ['name' => 'Milk'],
+            ['active' => true, 'sort_order' => 2],
+        );
+        JobContentType::query()->firstOrCreate(
+            ['name' => 'Samples - Bloods'],
+            ['active' => true, 'sort_order' => 3],
+        );
     }
 
     public function test_unauthenticated_requests_are_denied(): void

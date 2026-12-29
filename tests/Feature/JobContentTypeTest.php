@@ -34,7 +34,7 @@ class JobContentTypeTest extends TestCase
 
         Http::preventStrayRequests();
 
-        // The migration seeds a starter list; these tests control exactly what exists.
+        // These tests control exactly what exists.
         JobContentType::query()->delete();
     }
 

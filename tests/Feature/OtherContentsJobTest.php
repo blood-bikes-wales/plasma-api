@@ -34,6 +34,7 @@ class OtherContentsJobTest extends TestCase
 
         Http::preventStrayRequests();
         $this->seedServiceAreas();
+        $this->seed(JobContentTypeSeeder::class);
         $this->fakeDirectory();
         $this->mockVerifiedClaims();
     }
@@ -42,6 +43,7 @@ class OtherContentsJobTest extends TestCase
     {
         $this->assertSame([
             'Samples - Bloods',
+            'Samples - Sepsis',
             'Samples - Other',
             'Medication - Prescriptions',
             'Medication - Others',

@@ -11,8 +11,15 @@ class JobContentStarterListTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_the_migration_seeds_the_starter_list_including_milk(): void
+    public function test_the_migration_creates_an_empty_catalog(): void
     {
+        $this->assertSame(0, JobContentType::query()->count());
+    }
+
+    public function test_the_seeder_writes_the_starter_list_including_milk(): void
+    {
+        $this->seed(JobContentTypeSeeder::class);
+
         $names = JobContentType::query()->orderBy('sort_order')->pluck('name')->all();
 
         $this->assertSame(JobContentTypeSeeder::CONTENTS, $names);

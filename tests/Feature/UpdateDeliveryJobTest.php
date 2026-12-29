@@ -41,6 +41,14 @@ class UpdateDeliveryJobTest extends TestCase
             ['name' => 'Retired thing'],
             ['active' => false, 'sort_order' => 99],
         );
+        JobContentType::query()->firstOrCreate(
+            ['name' => 'Milk'],
+            ['active' => true, 'sort_order' => 3],
+        );
+        JobContentType::query()->firstOrCreate(
+            ['name' => 'Samples - Bloods'],
+            ['active' => true, 'sort_order' => 4],
+        );
 
         Carbon::setTestNow('2026-11-28 12:00:00');
     }
