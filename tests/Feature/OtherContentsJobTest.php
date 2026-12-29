@@ -42,6 +42,7 @@ class OtherContentsJobTest extends TestCase
     {
         $this->assertSame([
             'Samples - Bloods',
+            'Samples - Sepsis',
             'Samples - Other',
             'Medication - Prescriptions',
             'Medication - Others',
