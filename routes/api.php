@@ -7,8 +7,10 @@ use App\Http\Controllers\Api\CancellationReasonController;
 use App\Http\Controllers\Api\DirectoryController;
 use App\Http\Controllers\Api\JobContentTypeController;
 use App\Http\Controllers\Api\JobController;
+use App\Http\Controllers\Api\LocationShareController;
 use App\Http\Controllers\Api\MeController;
 use App\Http\Controllers\Api\PostcodeAreaController;
+use App\Http\Controllers\Api\PublicLocationShareController;
 use App\Http\Controllers\Api\ScheduledJobScheduleController;
 use App\Http\Controllers\Api\ServiceAreaController;
 use App\Http\Controllers\Api\ShiftController;
@@ -91,6 +93,14 @@ Route::middleware(['auth.google', 'roles'])->group(function () {
             ->whereUuid('job')
             ->name('jobs.schedule');
         Route::post('/jobs/{job}/cancel', [JobController::class, 'cancel'])->name('jobs.cancel');
+
+        Route::post('/location-shares', [LocationShareController::class, 'store'])->name('location-shares.store');
+        Route::get('/location-shares/{share}', [LocationShareController::class, 'show'])
+            ->whereUuid('share')
+            ->name('location-shares.show');
+        Route::delete('/location-shares/{share}', [LocationShareController::class, 'destroy'])
+            ->whereUuid('share')
+            ->name('location-shares.destroy');
     });
 
     Route::middleware('access:create-job')->prefix('what3words')->group(function () {
@@ -179,4 +189,11 @@ Route::middleware(['auth.google', 'roles'])->group(function () {
         Route::patch('/cancellation-reasons/{cancellationReason}', [CancellationReasonController::class, 'update'])
             ->name('cancellation-reasons.update');
     });
+});
+
+// Collector location share: no Google login. The capability token is a header,
+// never a path, so it is not written to request logs. Unusable tokens are 404.
+Route::middleware('throttle:location-share')->prefix('public/location-share')->group(function () {
+    Route::get('/', [PublicLocationShareController::class, 'show'])->name('public.location-share.show');
+    Route::post('/pin', [PublicLocationShareController::class, 'pin'])->name('public.location-share.pin');
 });
