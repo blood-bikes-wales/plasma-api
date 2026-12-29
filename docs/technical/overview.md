@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Plasma API is a Laravel JSON API for Blood Bikes Wales. It authenticates Plasma Controller SPA users with Google Workspace ID tokens, resolves Plasma roles from the Three Rings volunteer directory (by email), and exposes a small HTTP surface under `/api`, including operational shift logon/logoff, delivery job creation and lifecycle, job listing, and a volunteer/bike directory.
+Plasma API is a Laravel JSON API for Blood Bikes Wales. It authenticates Plasma Controller SPA users with Google Workspace ID tokens, resolves Plasma roles from the Three Rings volunteer directory (by email), and exposes `/api` for operational shifts, standard and milk delivery jobs, catalogs, outbound postcode-area mapping, recurring scheduled runs, and a volunteer/bike directory.
 
 ## Stack
 
@@ -40,7 +40,11 @@ Plasma API is a Laravel JSON API for Blood Bikes Wales. It authenticates Plasma 
 ./install.sh
 ```
 
-Installs Composer dependencies via a temporary `laravelsail/php84-composer` container, creates `.env` / `APP_KEY` if missing, starts Sail, and runs migrations. See [README.md](../README.md).
+Installs Composer dependencies via a temporary `laravelsail/php84-composer` container, creates `.env` / `APP_KEY` if missing, starts Sail, and runs migrations. See [README.md](../README.md). Load catalogs, postcode mappings, and the bike fleet with:
+
+```sh
+./vendor/bin/sail artisan db:seed
+```
 
 ### Test
 
@@ -66,13 +70,17 @@ Deployed hosting is Cloud Run in `europe-west2` on `plasma-staging-502110` / `pl
 | `app/Services/Auth/GoogleApiClientIdTokenVerifier.php` | Token verification |
 | `app/Services/ThreeRings/` | Three Rings HTTP client + DTOs (directory, shifts; read-only GET) |
 | `app/Services/Shifts/` | Operational shift logon/logoff and mileage history |
-| `app/Services/Jobs/` | Delivery job create, relay, allocate/collect/deliver/cancel, list by scope |
+| `app/Services/Jobs/` | Delivery job create, schedule, relay, allocate/collect/deliver/cancel, list by scope, authorised field corrections |
+| `app/Services/PostcodeAreas/` | Outbound postcode → service area mapping, lookup, CSV/TSV import |
+| `app/Services/ScheduledJobs/` | Recurring run templates and nightly instantiate |
+| `app/Services/What3words/` | Server-side what3words proxy (convert, autosuggest, grid) |
 | `app/Services/Directory/` | Volunteer directory search (Three Rings, read-only) |
-| `app/Services/Bikes/` | Bike log search and mileage history |
+| `app/Services/Bikes/` | Bike log search, fleet manage, mileage history |
+| `database/seeders/` | Catalog and mapping seed (`OutboundPostcodeAreaSeeder`, `BikeSeeder`, job contents, cancellation reasons, blood bike groups) |
 | `app/Authorization/` | Capability matrix; admin includes controller capabilities |
 | `app/Models/User.php` | Workspace-provisioned users |
 | `app/Models/AuthAuditLog.php` | Failed-auth audit rows |
-| `config/services.php` | Google + Three Rings config |
+| `config/services.php` | Google, Three Rings, and what3words config |
 | `config/cors.php` | SPA origins from `FRONTEND_URL` |
 | `.env.example` | Env var template |
 | `Dockerfile` | FrankenPHP production image |
@@ -88,4 +96,8 @@ Deployed hosting is Cloud Run in `europe-west2` on `plasma-staging-502110` / `pl
 - Terraform does **not** create OAuth clients (API deprecated); Console + Secret Manager only.
 - Cloud Run logs must use stderr (`LOG_STACK=stderr`, `LOG_AUTH_CHANNEL=stderr`); file channels do not persist.
 - Three Rings `directory.json` can take ~5–6 seconds and ~600 KB; default HTTP read timeout is 30s (`THREE_RINGS_TIMEOUT_SECONDS`). The response is cached (1h fresh / 24h stale).
+- Job `serviceAreas` must be a code that has at least one **active** outbound postcode mapping (`ActiveServiceAreaCode`); `GET /api/service-areas` lists only those areas.
+- Catalog name `Milk` is reserved for milk jobs (`MilkContents`); standard jobs cannot use it. Contents `Other` requires `otherContents`.
+- Milk collection times (`scheduledCollectionAt` on create, schedule, or milk edit) must be in the future (`FutureMilkCollection`). Standard jobs may carry a past time.
+- After `./install.sh`, run `php artisan db:seed` (`DatabaseSeeder`) to load postcode mappings, the in-service bike fleet, service-area Three Rings roles, job contents, cancellation reasons, and blood bike groups. `AdminUserSeeder` is separate and reads `ADMIN_EMAILS`.
 - Install image is `php84-composer` while Sail/CI run PHP 8.5; Composer may use `--ignore-platform-reqs` during bootstrap.
