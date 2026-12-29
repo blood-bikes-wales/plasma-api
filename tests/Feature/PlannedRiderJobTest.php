@@ -43,6 +43,10 @@ class PlannedRiderJobTest extends TestCase
             ['name' => 'Blood samples'],
             ['active' => true, 'sort_order' => 1],
         );
+        JobContentType::query()->firstOrCreate(
+            ['name' => 'Milk'],
+            ['active' => true, 'sort_order' => 2],
+        );
     }
 
     public function test_a_future_standard_or_milk_job_stores_a_planned_rider_and_stays_new(): void

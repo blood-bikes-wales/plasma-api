@@ -34,6 +34,7 @@ class OtherContentsJobTest extends TestCase
 
         Http::preventStrayRequests();
         $this->seedServiceAreas();
+        $this->seed(JobContentTypeSeeder::class);
         $this->fakeDirectory();
         $this->mockVerifiedClaims();
     }

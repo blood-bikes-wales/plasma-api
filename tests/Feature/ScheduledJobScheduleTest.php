@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\BloodBikeGroup;
 use App\Models\JobContentType;
 use App\Models\ScheduledJobSchedule;
+use Database\Seeders\JobContentTypeSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\SeedsServiceAreas;
@@ -23,10 +24,8 @@ class ScheduledJobScheduleTest extends TestCase
 
         $this->useThreeRingsConfig();
         $this->seedServiceAreas();
+        $this->seed(JobContentTypeSeeder::class);
 
-        // 'Samples - Bloods' and 'Other' already exist (active) via the
-        // job_content_types migration's starter list. Only add the inactive
-        // one this test needs.
         JobContentType::query()->create(['name' => 'Retired thing', 'active' => false, 'sort_order' => 99]);
     }
 
