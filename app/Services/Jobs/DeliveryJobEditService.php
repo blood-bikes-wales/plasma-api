@@ -2,6 +2,7 @@
 
 namespace App\Services\Jobs;
 
+use App\Enums\AuditAction;
 use App\Enums\BloodBikeGroupHandoffEnd;
 use App\Enums\JobStatus;
 use App\Enums\JobType;
@@ -16,6 +17,8 @@ use App\Models\ScheduledJobScheduleRunRequest;
 use App\Models\ServiceArea;
 use App\Models\User;
 use App\Rules\FutureMilkCollection;
+use App\Services\Audit\AuditRecorder;
+use App\Services\Audit\JobAudit;
 use App\Services\Riders\RiderResolver;
 use App\Support\OtherContents;
 use Carbon\Carbon;
@@ -52,6 +55,7 @@ final class DeliveryJobEditService
     public function __construct(
         private readonly DeliveryJobService $jobs,
         private readonly RiderResolver $riders,
+        private readonly AuditRecorder $audit,
     ) {}
 
     /**
@@ -157,7 +161,7 @@ final class DeliveryJobEditService
             if (array_key_exists('plannedRiderId', $payload)) {
                 $this->applyPlannedRider($lockedRequest, $targetLeg, $payload['plannedRiderId'], $changes);
             }
-            $this->bindTodaysPlannedShift($lockedRequest);
+            $boundLegs = $this->bindTodaysPlannedShift($lockedRequest);
             $this->assertPlannedRiderStillFuture($lockedRequest);
             $this->assertResultingState($lockedRequest);
             $this->assertJourneyOrdering($lockedRequest);
@@ -169,7 +173,8 @@ final class DeliveryJobEditService
             $this->assertCorrectionReason($payload['correctionReason'] ?? null, $changes);
 
             $completed = $this->isCompleted($lockedRequest);
-            $persist = function () use ($lockedRequest, $targetLeg, $actor, $payload, $changes): void {
+            $edit = null;
+            $persist = function () use ($lockedRequest, $targetLeg, $actor, $payload, $changes, &$edit): void {
                 $lockedRequest->save();
                 $lockedRequest->legs->each(function (DeliveryLeg $leg): void {
                     if (! $leg->isDirty()) {
@@ -178,7 +183,7 @@ final class DeliveryJobEditService
                     $leg->save();
                 });
 
-                DeliveryJobEdit::query()->create([
+                $edit = DeliveryJobEdit::query()->create([
                     'delivery_request_id' => $lockedRequest->id,
                     'delivery_leg_id' => $targetLeg?->id,
                     'actor_user_id' => $actor->id,
@@ -195,6 +200,22 @@ final class DeliveryJobEditService
 
             if (! $completed) {
                 $persist();
+            }
+
+            $subject = $targetLeg ?? $lockedRequest;
+            $fields = array_values(array_unique(array_map(
+                static fn (array $change): string => $change['field'],
+                $changes,
+            )));
+            $this->audit->record($actor, AuditAction::JobUpdated, JobAudit::entityId($subject), JobAudit::details($subject, [
+                'editId' => $edit?->id,
+                'fields' => $fields,
+            ]));
+
+            foreach ($boundLegs as $boundLeg) {
+                $this->audit->record($actor, AuditAction::JobAllocated, JobAudit::entityId($boundLeg), JobAudit::details($boundLeg, [
+                    'shiftId' => $boundLeg->operational_shift_id,
+                ]));
             }
 
             Log::info('Delivery job edited.', [
@@ -296,15 +317,20 @@ final class DeliveryJobEditService
         $leg->setRelation('plannedRider', $next);
     }
 
-    private function bindTodaysPlannedShift(DeliveryRequest $request): void
+    /**
+     * @return list<DeliveryLeg>
+     */
+    private function bindTodaysPlannedShift(DeliveryRequest $request): array
     {
         if (! $this->jobs->scheduleIsToday($request->scheduled_collection_at)) {
-            return;
+            return [];
         }
 
         if (! $this->jobs->scheduleIsFuture($request->scheduled_collection_at)) {
-            return;
+            return [];
         }
+
+        $bound = [];
 
         foreach ($request->legs as $leg) {
             if ($leg->status !== JobStatus::New
@@ -322,9 +348,12 @@ final class DeliveryJobEditService
             $leg->status = JobStatus::Allocated;
             $leg->operational_shift_id = $shift->id;
             $leg->allocated_at = now();
+            $bound[] = $leg;
         }
 
         $this->jobs->applyLegStatusToRequest($request);
+
+        return $bound;
     }
 
     private function assertPlannedRiderStillFuture(DeliveryRequest $request): void

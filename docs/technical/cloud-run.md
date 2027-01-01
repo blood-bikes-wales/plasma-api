@@ -146,6 +146,23 @@ gcloud logging read \
 
 Each schedule's result is also a row in `scheduled_job_schedule_runs` (`outcome`, `detail`) for that `run_date`. A failed execution (exit 1) means the bank holiday list did not cover the year or at least one schedule is `failed`.
 
+## Audit queue and retention (PLM-15)
+
+Cloud Scheduler job `plasma-api-audit-drain` fires every 5 minutes and starts the Cloud Run Job of the same name, which runs `php artisan audit:drain`. The request writes the entry immediately after commit when it can; the queued job is the retry. A failed drain execution means a `failed_jobs` row for the audit queue, or an audit job whose `available_at` is more than 15 minutes ago. There is no log-based alert yet: the failed Cloud Run execution is the signal.
+
+Retry exhausted audit jobs, and never flush this queue:
+
+```bash
+gcloud run jobs execute plasma-api-audit-drain --region=europe-west2 --project=plasma-staging-502110 --wait \
+  --args="artisan,queue:retry,all,--queue=audit"
+```
+
+`queue:retry` re-queues failed jobs; it does not drain them. Run `audit:drain` afterwards, or wait for the next 5-minute trigger.
+
+Cloud Scheduler job `plasma-api-audit-prune` fires at `30 3 * * *` Europe/London and runs `php artisan audit:prune`. Entries older than `AUDIT_RETENTION_MONTHS` (default 6) are deleted. Change the period by setting Terraform variable `audit_retention_months` and applying; do not hard-code it. `php artisan audit:prune --dry-run` reports the count without deleting.
+
+A direct `UPDATE` or `DELETE` on `audit_logs` is rejected. Only the prune, inside a transaction that inserts an `audit_log_purges` guard row, can delete an expired entry.
+
 ## Related
 
 - [GCP hosting](gcp-hosting.md) — options comparison; this repo implements Cloud Run + Cloud SQL

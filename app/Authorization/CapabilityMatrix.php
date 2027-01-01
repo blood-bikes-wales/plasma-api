@@ -49,7 +49,8 @@ final class CapabilityMatrix
             Capability::ManageJobContents,
             Capability::ManageBloodBikeGroups,
             Capability::ManageCancellationReasons,
-            Capability::ManageScheduledJobs => [
+            Capability::ManageScheduledJobs,
+            Capability::ViewAudit => [
                 Role::Trustee,
             ],
         };

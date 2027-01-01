@@ -47,17 +47,34 @@ resource "google_project_iam_member" "runtime_logging" {
 }
 
 # Cloud Scheduler calls the Cloud Run Jobs API as this account to start the
-# nightly scheduled-jobs run. It can run that one job and nothing else.
+# nightly scheduled-jobs run, the audit drain, and the audit prune. It can run
+# those jobs and nothing else.
 resource "google_service_account" "scheduler" {
   project      = var.project_id
   account_id   = "${var.service_name}-scheduler"
-  display_name = "Plasma API nightly scheduled-jobs trigger"
+  display_name = "Plasma API scheduler trigger"
 }
 
 resource "google_cloud_run_v2_job_iam_member" "scheduler_invoker" {
   project  = google_cloud_run_v2_job.scheduled_jobs.project
   location = google_cloud_run_v2_job.scheduled_jobs.location
   name     = google_cloud_run_v2_job.scheduled_jobs.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.scheduler.email}"
+}
+
+resource "google_cloud_run_v2_job_iam_member" "audit_drain_invoker" {
+  project  = google_cloud_run_v2_job.audit_drain.project
+  location = google_cloud_run_v2_job.audit_drain.location
+  name     = google_cloud_run_v2_job.audit_drain.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.scheduler.email}"
+}
+
+resource "google_cloud_run_v2_job_iam_member" "audit_prune_invoker" {
+  project  = google_cloud_run_v2_job.audit_prune.project
+  location = google_cloud_run_v2_job.audit_prune.location
+  name     = google_cloud_run_v2_job.audit_prune.name
   role     = "roles/run.invoker"
   member   = "serviceAccount:${google_service_account.scheduler.email}"
 }

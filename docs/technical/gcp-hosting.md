@@ -16,7 +16,11 @@ A FrankenPHP container that serves Laravel on port 8080:
 | Cloud Run job `plasma-api-migrate` | `php artisan migrate --force` after each deploy |
 | Cloud Run job `plasma-api-scheduled-jobs` | `php artisan scheduled-jobs:instantiate`: creates the day's jobs from scheduled runs |
 | Cloud Scheduler job `plasma-api-scheduled-jobs` | Starts that job at 00:01 Europe/London as the `plasma-api-scheduler` service account |
-| Cloud SQL PostgreSQL 17 | Users, auth audit logs, cache and jobs tables |
+| Cloud Run job `plasma-api-audit-drain` | `php artisan audit:drain`: writes queued audit events |
+| Cloud Scheduler job `plasma-api-audit-drain` | Starts the drain every 5 minutes as the `plasma-api-scheduler` service account |
+| Cloud Run job `plasma-api-audit-prune` | `php artisan audit:prune`: deletes audit entries older than `AUDIT_RETENTION_MONTHS` |
+| Cloud Scheduler job `plasma-api-audit-prune` | Starts the prune daily at 03:30 Europe/London |
+| Cloud SQL PostgreSQL 17 | Users, auth audit logs, audit logs, cache and jobs tables |
 | Secret Manager | `APP_KEY`, DB password, Google client ID, Three Rings API key |
 
 Runtime config is injected as Cloud Run env (plain values and secret refs). Do not bake secrets into the image.

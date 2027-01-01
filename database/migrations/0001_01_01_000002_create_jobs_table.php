@@ -2,7 +2,9 @@
 
 use App\Support\Migration as MigrationHelper;
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -13,7 +15,12 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('jobs', function (Blueprint $table) {
-            $table->uuid('id')->primary();
+            $id = $table->uuid('id')->primary();
+            // DatabaseQueue inserts without an id. Postgres gets uuid_generate_v4()
+            // below; SQLite needs its own default so queue tests can run in CI.
+            if (DB::connection()->getDriverName() === 'sqlite') {
+                $id->default(new Expression('(lower(hex(randomblob(16))))'));
+            }
             $table->string('queue')->index();
             $table->longText('payload');
             $table->unsignedSmallInteger('attempts');
@@ -36,7 +43,10 @@ return new class extends Migration
         });
 
         Schema::create('failed_jobs', function (Blueprint $table) {
-            $table->uuid('id')->primary();
+            $id = $table->uuid('id')->primary();
+            if (DB::connection()->getDriverName() === 'sqlite') {
+                $id->default(new Expression('(lower(hex(randomblob(16))))'));
+            }
             $table->string('uuid')->unique();
             $table->string('connection');
             $table->string('queue');
