@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Contracts\GoogleIdTokenVerifier;
+use App\Services\Audit\AuditOperation;
 use App\Services\Auth\GoogleApiClientIdTokenVerifier;
 use App\Services\ThreeRings\ThreeRingsClient;
 use App\Services\ThreeRings\ThreeRingsConfig;
@@ -14,6 +15,7 @@ use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Context;
 use Illuminate\Support\Facades\RateLimiter as RateLimiterFacade;
 use Illuminate\Support\ServiceProvider;
 use Psr\Log\LoggerInterface;
@@ -25,6 +27,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->scoped(AuditOperation::class);
+
         $this->app->bind(GoogleIdTokenVerifier::class, function (): GoogleIdTokenVerifier {
             return new GoogleApiClientIdTokenVerifier(
                 new Client(['client_id' => config('services.google.client_id')]),
@@ -70,6 +74,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Queued jobs copy Context. Keep the identifiers out of the audit payload.
+        Context::dehydrating(function ($context): void {
+            $context->forget(['email', 'google_id']);
+        });
+
         RateLimiterFacade::for('location-share', function (Request $request): Limit {
             $token = $request->header('X-Location-Share-Token');
             $key = is_string($token) && $token !== '' ? $token : (string) $request->ip();

@@ -29,7 +29,8 @@ RUN install-php-extensions \
     intl \
     zip \
     bcmath \
-    opcache
+    opcache \
+    pcntl
 
 COPY --from=vendor /app /app
 COPY docker/Caddyfile /etc/caddy/Caddyfile

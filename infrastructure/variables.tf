@@ -146,3 +146,14 @@ variable "scheduled_jobs_paused" {
   type        = bool
   default     = false
 }
+
+variable "audit_retention_months" {
+  description = "Whole months to keep audit_logs rows. audit:prune refuses a value below 1."
+  type        = number
+  default     = 6
+
+  validation {
+    condition     = var.audit_retention_months >= 1 && floor(var.audit_retention_months) == var.audit_retention_months
+    error_message = "audit_retention_months must be a whole number of at least 1."
+  }
+}

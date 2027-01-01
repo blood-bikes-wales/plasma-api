@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\JobScope;
+use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\BikeController;
 use App\Http\Controllers\Api\BloodBikeGroupController;
 use App\Http\Controllers\Api\CancellationReasonController;
@@ -27,6 +28,10 @@ Route::middleware(['auth.google', 'roles'])->group(function () {
     // Any signed-in user, whatever their roles: a profile and its own settings are not a capability.
     Route::get('/me', [MeController::class, 'show'])->name('me');
     Route::patch('/me', [MeController::class, 'update'])->name('me.update');
+
+    Route::middleware('access:view-audit')->group(function () {
+        Route::get('/audit', [AuditController::class, 'index'])->name('audit.index');
+    });
 
     Route::middleware('access:view-active-shifts')->group(function () {
         Route::get('/shifts/active', [ShiftController::class, 'active'])->name('shifts.active');

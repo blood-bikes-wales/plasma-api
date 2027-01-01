@@ -26,4 +26,5 @@ enum Capability: string
     case ViewCancellationReasons = 'view-cancellation-reasons';
     case ManageCancellationReasons = 'manage-cancellation-reasons';
     case ManageScheduledJobs = 'manage-scheduled-jobs';
+    case ViewAudit = 'view-audit';
 }

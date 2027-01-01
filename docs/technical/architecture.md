@@ -23,6 +23,7 @@ Plasma API is a thin Laravel JSON layer in front of Google Workspace identity an
 | Catalogs | Job contents, blood bike groups, cancellation reasons | `app/Services/JobContents/`, `BloodBikeGroups/`, `CancellationReasons/` |
 | Postcode areas | Outbound UK postcode → service area; lookup and import | `app/Services/PostcodeAreas/PostcodeAreaService.php` |
 | Scheduled runs | Trustee templates; nightly instantiate at 00:01 Europe/London | `app/Services/ScheduledJobs/` |
+| Audit trail | Queued append-only log of job, shift, and bike actions; trustee read | `app/Services/Audit/` |
 | Volunteer directory | Search Three Rings volunteers (read-only) | `app/Services/Directory/VolunteerDirectoryService.php` |
 | Bike log | Search bikes; detail with mileage history | `app/Services/Bikes/BikeLogService.php` |
 | CORS | Allow SPA origins | `config/cors.php` |
@@ -87,6 +88,8 @@ Local bypass: `AUTH_DISABLED` only when `APP_ENV` is `local` or `testing`.
 - `app/Services/Jobs/RelayJobStatusAggregator.php` — derive request (relay) status from leg progress
 - `app/Services/ScheduledJobs/ScheduledJobScheduleService.php` — CRUD for recurring run templates (PLM-46); trustee/admin only, never a controller capability
 - `app/Console/Commands/InstantiateScheduledJobs.php` — `scheduled-jobs:instantiate {--date=} {--schedule=*} {--retry} {--dry-run}`; run at 00:01 Europe/London by Cloud Scheduler through the `plasma-api-scheduled-jobs` Cloud Run Job (PLM-47). Exits 1 if the bank holiday list does not cover the year or any run for the date is `failed`; skips are not failures
+- `app/Console/Commands/DrainAuditQueue.php` — `audit:drain`; Cloud Scheduler starts `plasma-api-audit-drain` every 5 minutes. Exits 1 when the audit queue has a failed job or a job older than 15 minutes
+- `app/Console/Commands/PruneAuditLogs.php` — `audit:prune {--dry-run}`; deletes `audit_logs` older than `AUDIT_RETENTION_MONTHS`
 - `app/Services/ScheduledJobs/NightlyScheduledRunService.php` — matches schedules to the date (`ScheduledRunMatcher`, `BankHolidayCalendar`), reads the day's shifts once (`RotaRosterLookup`), and creates the jobs for the one rostered rider (`ScheduledRunInstantiator`) or records why not in `scheduled_job_schedule_runs`
 - `app/Services/ScheduledJobs/SystemUser.php` — the `users` row automatic work is recorded against (`plasma-system@system.invalid`); it has no Google id, so it cannot sign in
 - `app/Services/Directory/VolunteerDirectoryService.php` — filter cached Three Rings volunteers by name, role, area
@@ -95,7 +98,7 @@ Local bypass: `AUTH_DISABLED` only when `APP_ENV` is `local` or `testing`.
 - `app/Support/MilkContents.php` / `MotherContact.php` / `OtherContents.php` — reserved `Milk` catalog name; blank mother means no mother; `Other` requires a description
 - `app/Http/Controllers/Api/DirectoryController.php` — directory HTTP surface (`view-directory`)
 - `app/Authorization/CapabilityMatrix.php` — which roles may use each named capability; admin is expanded in `Role::expand()`
-- `database/migrations/` — `users`, `auth_audit_logs`, `bikes`, `operational_shifts`, `mileage_readings`, `places` (incl. optional `postcode`), `delivery_requests`, `delivery_legs`, `parties`, `milk_job_details` (`mother_party_id` nullable), catalogs, `outbound_postcode_areas`, scheduled-run tables, cache/jobs tables
+- `database/migrations/` — `users`, `auth_audit_logs`, `audit_logs`, `audit_log_purges`, `bikes`, `operational_shifts`, `mileage_readings`, `places` (incl. optional `postcode`), `delivery_requests`, `delivery_legs`, `parties`, `milk_job_details` (`mother_party_id` nullable), catalogs, `outbound_postcode_areas`, scheduled-run tables, cache/jobs tables
 - 5NF target schema (landed): [`docs/technical/5nf-target-schema.md`](5nf-target-schema.md)
 
 ## Current HTTP surface
@@ -107,6 +110,7 @@ Do not document routes that are not registered.
 | GET | `/up` | none | Health |
 | GET | `/api/` | none | `{ "name": <app.name> }` |
 | GET | `/api/me` | `auth.google` | Authenticated user JSON with `roles` array (no `is_admin` field) and `settings: { showCompletedJobs, jobListSort, jobListSortDirection, jobListLayout, fontScale }` (defaults `false` / `createdAt` / `newest` / `list` / `default` until the user saves) |
+| GET | `/api/audit` | `auth.google` + trustee (`view-audit`; admin via hierarchy) | Newest-first audit trail. Query `limit` (1–100, default 50), `cursor`, `userId`, `action`, `entityType`, `entityId`, `from`, `to`. `{ data: [ { id, occurredAt, action, user, description, entity, operationId, details } ], meta: { nextCursor } }` |
 | PATCH | `/api/me` | `auth.google` (any signed-in user, no role needed) | Change the caller's own settings; body may include `showCompletedJobs: boolean`, `jobListSort: "createdAt"|"updatedAt"`, `jobListSortDirection: "newest"|"oldest"`, `jobListLayout: "list"|"cards"`, and/or `fontScale: "small"|"default"|"large"|"extraLarge"` (at least one required, 422 otherwise); returns the updated profile |
 | GET | `/api/shifts/active` | `auth.google` + any Plasma role | `{ "data": [ ActiveShift, … ] }` camelCase including `shiftType`, `rosterStartsAt`, `rosterEndsAt` (Three Rings snapshot from logon; not re-fetched) |
 | GET | `/api/bikes` | `auth.google` + controller or trustee (`view-bikes`) | `{ "data": [ { id, registration, area, status, lastRecordedMileage, purchasedAt?, lastShiftNote, lastShiftNoteAt, keptAt, keptAtHomeByRiderId, keptAtHomeByRiderName } ] }` — active bikes for shift logon; optional `status` / `area` query filters require `manage-bikes`. `keptAt` is where the last rider left it (`home`/`lockup`/null); while it is `home`, only that rider (`keptAtHomeByRiderId`, the Three Rings id) can log on with or be assigned the bike (422 on `bikeId` otherwise) |
@@ -166,7 +170,7 @@ Do not document routes that are not registered.
 
 | Store | Use |
 |-------|-----|
-| PostgreSQL 17 (Sail / Cloud SQL) | Users, settings, auth audit logs, bikes, operational shifts, mileage readings, places, parties, delivery requests/legs, milk details, catalogs, outbound postcode areas + audits, scheduled-run tables, jobs/cache tables |
+| PostgreSQL 17 (Sail / Cloud SQL) | Users, settings, auth audit logs, audit logs, bikes, operational shifts, mileage readings, places, parties, delivery requests/legs, milk details, catalogs, outbound postcode areas + audits, scheduled-run tables, jobs/cache tables |
 | SQLite `:memory:` | PHPUnit |
 | Cache store (`database`) | Three Rings fresh/stale TTLs; what3words convert-to-3wa and grid-section (3600s); postcode lookup (3600s); shared across Cloud Run instances |
 
@@ -217,6 +221,9 @@ Three Rings cache lifetimes (seconds) live under `config/services.php` → `thre
 - Terraform apply without Console OAuth client → you must supply `google_client_id`; TF cannot create the client
 - Cloud Run scale-out races if you migrate on HTTP boot; use the `plasma-api-migrate` job instead
 - Nightly scheduled run: Three Rings shifts unavailable → every schedule with a rota name is recorded `failed` and the command exits 1; a rostered volunteer missing from the directory, a retired blood bike group or any other error fails that schedule only, rolling back all of its jobs; no rider or more than one rider → recorded as skipped and left for the desk. Nothing retries automatically; re-run with `--retry` for the date
+- Audit write failure after the change commits does not fail the request; the queued listener retries, and `audit:drain` exits 1 when the audit queue is stuck or has failed jobs
+- `GET /api/audit` without trustee or admin → 403; invalid filters or cursor → 422
+- `audit:prune` refuses a retention value that is blank, not a whole number, or below 1, and deletes nothing
 
 ## Conventions
 

@@ -2,6 +2,7 @@
 
 namespace App\Services\Shifts;
 
+use App\Enums\AuditAction;
 use App\Enums\BikeKeptAt;
 use App\Enums\MileageReadingKind;
 use App\Models\Bike;
@@ -9,6 +10,7 @@ use App\Models\MileageReading;
 use App\Models\OperationalShift;
 use App\Models\Rider;
 use App\Models\User;
+use App\Services\Audit\AuditRecorder;
 use App\Services\Jobs\DeliveryJobService;
 use App\Services\ThreeRings\Data\Volunteer;
 use App\Services\ThreeRings\Exceptions\ThreeRingsException;
@@ -38,6 +40,7 @@ final class OperationalShiftService
         private readonly ThreeRingsClient $threeRings,
         private readonly VolunteerAreaResolver $areas,
         private readonly ShiftTypeResolver $shiftTypes,
+        private readonly AuditRecorder $audit,
     ) {}
 
     /**
@@ -152,6 +155,12 @@ final class OperationalShiftService
             'logged_on_by_user_id' => $actor->id,
         ]);
 
+        $this->audit->record($actor, AuditAction::ShiftLoggedOn, $shift->id, [
+            'riderId' => $rider->id,
+            'bikeId' => $bike->id,
+            'registration' => $bike->registration,
+        ]);
+
         $this->recordMileage(
             $shift,
             MileageReadingKind::Start,
@@ -209,6 +218,15 @@ final class OperationalShiftService
             'logged_off_by_user_id' => $actor->id,
         ])->save();
 
+        $locked->loadMissing('bike');
+
+        $this->audit->record($actor, AuditAction::ShiftLoggedOff, $locked->id, [
+            'riderId' => $locked->rider_id,
+            'bikeId' => $locked->bike_id,
+            'registration' => $locked->bike?->registration,
+            'bikeKeptAt' => $bikeKeptAt->value,
+        ]);
+
         $endReason = null;
         if ($this->isSillyMileageChange($startMileage, $endMileage)) {
             $endReason = $mileageExplanation;
@@ -235,8 +253,8 @@ final class OperationalShiftService
         ?string $reason,
         CarbonInterface $recordedAt,
         User $actor,
-    ): void {
-        MileageReading::query()->create([
+    ): MileageReading {
+        $reading = MileageReading::query()->create([
             'operational_shift_id' => $shift->id,
             'kind' => $kind,
             'mileage' => $mileage,
@@ -244,6 +262,18 @@ final class OperationalShiftService
             'recorded_at' => $recordedAt,
             'recorded_by_user_id' => $actor->id,
         ]);
+
+        $shift->loadMissing('bike');
+
+        $this->audit->record($actor, AuditAction::MileageRecorded, $shift->bike_id, [
+            'mileageReadingId' => $reading->id,
+            'shiftId' => $shift->id,
+            'kind' => $kind->value,
+            'mileage' => $mileage,
+            'registration' => $shift->bike?->registration,
+        ]);
+
+        return $reading;
     }
 
     private function upsertRider(Volunteer $volunteer): Rider

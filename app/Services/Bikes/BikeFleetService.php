@@ -2,17 +2,23 @@
 
 namespace App\Services\Bikes;
 
+use App\Enums\AuditAction;
 use App\Enums\BikeKeptAt;
 use App\Models\Bike;
 use App\Models\OperationalShift;
 use App\Models\ServiceArea;
 use App\Models\User;
+use App\Services\Audit\AuditRecorder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 final class BikeFleetService
 {
+    public function __construct(
+        private readonly AuditRecorder $audit,
+    ) {}
+
     /**
      * @param  array{
      *     registration: string,
@@ -23,20 +29,26 @@ final class BikeFleetService
      */
     public function create(User $actor, array $payload): Bike
     {
-        $bike = Bike::query()->create([
-            'registration' => $payload['registration'],
-            'service_area_id' => $this->requireServiceAreaId($payload['area']),
-            'initial_mileage' => $payload['lastRecordedMileage'],
-            'purchased_at' => $payload['purchasedAt'] ?? null,
-        ]);
+        return DB::transaction(function () use ($actor, $payload): Bike {
+            $bike = Bike::query()->create([
+                'registration' => $payload['registration'],
+                'service_area_id' => $this->requireServiceAreaId($payload['area']),
+                'initial_mileage' => $payload['lastRecordedMileage'],
+                'purchased_at' => $payload['purchasedAt'] ?? null,
+            ]);
 
-        Log::info('Bike created.', [
-            'bike_id' => $bike->id,
-            'registration' => $bike->registration,
-            'user_id' => $actor->id,
-        ]);
+            $this->audit->record($actor, AuditAction::BikeCreated, $bike->id, [
+                'registration' => $bike->registration,
+            ]);
 
-        return $bike->load(['serviceArea', 'latestLoggedOffShift.rider']);
+            Log::info('Bike created.', [
+                'bike_id' => $bike->id,
+                'registration' => $bike->registration,
+                'user_id' => $actor->id,
+            ]);
+
+            return $bike->load(['serviceArea', 'latestLoggedOffShift.rider']);
+        });
     }
 
     /**
@@ -48,44 +60,77 @@ final class BikeFleetService
      */
     public function update(User $actor, Bike $bike, array $payload): Bike
     {
-        $this->assertNotRetired($bike);
+        return DB::transaction(function () use ($actor, $bike, $payload): Bike {
+            $this->assertNotRetired($bike);
 
-        $bike->fill([
-            'registration' => $payload['registration'],
-            'service_area_id' => $this->requireServiceAreaId($payload['area']),
-            'purchased_at' => $payload['purchasedAt'] ?? null,
-        ])->save();
+            $bike->loadMissing('serviceArea');
+            $previousRegistration = $bike->registration;
+            $previousArea = $bike->serviceArea?->code;
+            $previousPurchasedAt = $bike->purchased_at?->format('Y-m-d');
 
-        Log::info('Bike updated.', [
-            'bike_id' => $bike->id,
-            'registration' => $bike->registration,
-            'user_id' => $actor->id,
-        ]);
+            $bike->fill([
+                'registration' => $payload['registration'],
+                'service_area_id' => $this->requireServiceAreaId($payload['area']),
+                'purchased_at' => $payload['purchasedAt'] ?? null,
+            ])->save();
 
-        return $bike->load(['serviceArea', 'latestLoggedOffShift.rider']);
+            $bike->load('serviceArea');
+            $changes = [];
+            if ($previousRegistration !== $bike->registration) {
+                $changes['registration'] = ['from' => $previousRegistration, 'to' => $bike->registration];
+            }
+            if ($previousArea !== $bike->serviceArea?->code) {
+                $changes['area'] = ['from' => $previousArea, 'to' => $bike->serviceArea?->code];
+            }
+            $nextPurchasedAt = $bike->purchased_at?->format('Y-m-d');
+            if ($previousPurchasedAt !== $nextPurchasedAt) {
+                $changes['purchasedAt'] = ['from' => $previousPurchasedAt, 'to' => $nextPurchasedAt];
+            }
+
+            if ($changes !== []) {
+                $this->audit->record($actor, AuditAction::BikeUpdated, $bike->id, [
+                    'registration' => $bike->registration,
+                    'changes' => $changes,
+                ]);
+            }
+
+            Log::info('Bike updated.', [
+                'bike_id' => $bike->id,
+                'registration' => $bike->registration,
+                'user_id' => $actor->id,
+            ]);
+
+            return $bike->load(['serviceArea', 'latestLoggedOffShift.rider']);
+        });
     }
 
     public function retire(User $actor, Bike $bike): Bike
     {
-        if (! $bike->isActive()) {
-            throw ValidationException::withMessages([
-                'bike' => ['This bike has already been retired.'],
+        return DB::transaction(function () use ($actor, $bike): Bike {
+            if (! $bike->isActive()) {
+                throw ValidationException::withMessages([
+                    'bike' => ['This bike has already been retired.'],
+                ]);
+            }
+
+            $this->assertNotOnActiveShift($bike);
+
+            $bike->fill([
+                'retired_at' => now(),
+            ])->save();
+
+            $this->audit->record($actor, AuditAction::BikeRetired, $bike->id, [
+                'registration' => $bike->registration,
             ]);
-        }
 
-        $this->assertNotOnActiveShift($bike);
+            Log::info('Bike retired.', [
+                'bike_id' => $bike->id,
+                'registration' => $bike->registration,
+                'user_id' => $actor->id,
+            ]);
 
-        $bike->fill([
-            'retired_at' => now(),
-        ])->save();
-
-        Log::info('Bike retired.', [
-            'bike_id' => $bike->id,
-            'registration' => $bike->registration,
-            'user_id' => $actor->id,
-        ]);
-
-        return $bike->load(['serviceArea', 'latestLoggedOffShift.rider']);
+            return $bike->load(['serviceArea', 'latestLoggedOffShift.rider']);
+        });
     }
 
     /**
@@ -94,7 +139,7 @@ final class BikeFleetService
      */
     public function returnToLockup(User $actor, Bike $bike): Bike
     {
-        $shift = DB::transaction(function () use ($bike): OperationalShift {
+        $shift = DB::transaction(function () use ($actor, $bike): OperationalShift {
             Bike::query()->whereKey($bike->id)->lockForUpdate()->first();
 
             $shift = $bike->keptAtHomeShift();
@@ -105,6 +150,11 @@ final class BikeFleetService
             }
 
             $shift->fill(['bike_kept_at' => BikeKeptAt::Lockup])->save();
+
+            $this->audit->record($actor, AuditAction::BikeReturnedToLockup, $bike->id, [
+                'registration' => $bike->registration,
+                'shiftId' => $shift->id,
+            ]);
 
             return $shift;
         });

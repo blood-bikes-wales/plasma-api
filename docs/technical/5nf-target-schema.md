@@ -20,6 +20,7 @@ Already 5NF — keep:
 - `outbound_postcode_areas`, `service_areas`, `riders`, `bikes`, `users`, `job_content_types`, `blood_bike_groups`, `cancellation_reasons`
 - `places` as an external geocode snapshot (not a join-dependency problem). Optional `postcode` is part of that snapshot (`database/migrations/2026_11_27_000001_add_postcode_to_places_table.php`)
 - `outbound_postcode_area_audits.changes` JSON (event log, not a domain relvar)
+- `audit_logs` (PLM-15): one append-only row per significant action. This is a controlled exception to 5NF. The row is written once and never updated, so it is not split into link or detail tables. Columns: `id` (uuid, the event id), `occurred_at`, `recorded_at`, `user_id`, `roles` (jsonb snapshot), `action`, `entity_type`, `entity_id` (no FK), `operation_id`, `details` (jsonb allow-list). `audit_log_purges` holds the transaction-local cutoff that lets retention delete an expired row.
 - `scheduled_job_schedules`, `scheduled_job_schedule_service_areas`, `scheduled_job_schedule_jobs` (PLM-46; see §3c)
 - `scheduled_job_schedule_runs`, `scheduled_job_schedule_run_requests` (PLM-47; see §3d)
 

@@ -44,6 +44,18 @@ return [
             'after_commit' => false,
         ],
 
+        // Same database as the request, so a queued audit event commits or
+        // rolls back with the change. after_commit stays false: the event is
+        // inserted inside the transaction.
+        'audit' => [
+            'driver' => 'database',
+            'connection' => null,
+            'table' => 'jobs',
+            'queue' => 'audit',
+            'retry_after' => 90,
+            'after_commit' => false,
+        ],
+
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),

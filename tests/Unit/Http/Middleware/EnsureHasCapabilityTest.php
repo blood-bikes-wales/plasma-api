@@ -84,6 +84,26 @@ class EnsureHasCapabilityTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
     }
 
+    public function test_allows_a_trustee_to_view_the_audit_trail(): void
+    {
+        $response = $this->handle(
+            assigned: [Role::Trustee],
+            capability: Capability::ViewAudit,
+        );
+
+        $this->assertSame(200, $response->getStatusCode());
+    }
+
+    public function test_forbids_a_controller_from_viewing_the_audit_trail(): void
+    {
+        $response = $this->handle(
+            assigned: [Role::Controller],
+            capability: Capability::ViewAudit,
+        );
+
+        $this->assertSame(403, $response->getStatusCode());
+    }
+
     public function test_rejects_an_unknown_capability(): void
     {
         $this->expectException(InvalidArgumentException::class);

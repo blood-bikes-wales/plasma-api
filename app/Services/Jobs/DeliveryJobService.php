@@ -2,6 +2,7 @@
 
 namespace App\Services\Jobs;
 
+use App\Enums\AuditAction;
 use App\Enums\BloodBikeGroupHandoffEnd;
 use App\Enums\JobAction;
 use App\Enums\JobListSort;
@@ -20,6 +21,8 @@ use App\Models\Place;
 use App\Models\Rider;
 use App\Models\ServiceArea;
 use App\Models\User;
+use App\Services\Audit\AuditRecorder;
+use App\Services\Audit\JobAudit;
 use App\Services\Riders\RiderResolver;
 use App\Support\OtherContents;
 use Carbon\Carbon;
@@ -37,6 +40,7 @@ final class DeliveryJobService
         private readonly RelayJobStatusAggregator $relayStatus,
         private readonly BloodBikeGroupHandoffSync $bloodBikeGroupHandoffs,
         private readonly RiderResolver $riders,
+        private readonly AuditRecorder $audit,
     ) {}
 
     public const string SCHEDULE_ZONE = 'Europe/London';
@@ -89,108 +93,120 @@ final class DeliveryJobService
     public function create(User $actor, array $payload): DeliveryLeg
     {
         return DB::transaction(function () use ($actor, $payload): DeliveryLeg {
-            $sender = $payload['sender'];
-            $collection = $payload['collection'];
-            $delivery = $payload['delivery'];
-
-            $collectionPlace = $this->upsertPlace($collection);
-            $deliveryPlace = $this->upsertPlace($delivery);
-
-            $jobType = JobType::tryFrom((string) ($payload['jobType'] ?? '')) ?? JobType::Standard;
-            $mother = $jobType === JobType::Milk && is_array($payload['mother'] ?? null) ? $payload['mother'] : null;
-
-            $senderParty = Party::query()->create([
-                'name' => $sender['name'],
-                'phone' => $sender['phone'],
-                'organisation' => $this->normaliseOptionalText($sender['organisation'] ?? null),
-            ]);
-
-            $contents = (string) $payload['contents'];
-            $otherContents = OtherContents::isOtherName($contents)
-                ? OtherContents::normalise($payload['otherContents'] ?? null)
-                : null;
-            $contentTypeId = JobContentType::query()
-                ->where('name', $contents)
-                ->value('id');
-
-            $sharedId = (string) Str::uuid();
-            $reference = $this->nextReference();
-
-            $request = DeliveryRequest::query()->create([
-                'id' => $sharedId,
-                'reference' => $reference,
-                'status' => JobStatus::New,
-                'job_type' => $jobType,
-                'is_bereavement' => $mother !== null && filter_var($payload['isBereavement'] ?? false, FILTER_VALIDATE_BOOLEAN),
-                'sender_party_id' => $senderParty->id,
-                'content_type_id' => $contentTypeId,
-                'content_label_snapshot' => $contents,
-                'other_contents' => $otherContents,
-                'scheduled_collection_at' => $this->parseTimestamp($payload['scheduledCollectionAt'] ?? null),
-                'created_by_user_id' => $actor->id,
-            ]);
-
-            if ($jobType === JobType::Milk) {
-                $motherPartyId = null;
-                if ($mother !== null) {
-                    $motherPartyId = Party::query()->create([
-                        'name' => $this->normaliseOptionalText($mother['name'] ?? null),
-                        'phone' => $this->normaliseOptionalText($mother['phone'] ?? null),
-                        'phone_secondary' => $this->normaliseOptionalText($mother['secondaryPhone'] ?? null),
-                    ])->id;
-                }
-
-                MilkJobDetail::query()->create([
-                    'delivery_request_id' => $request->id,
-                    'milk_millilitres' => $payload['milkMillilitres'],
-                    'mother_party_id' => $motherPartyId,
-                ]);
-            }
-
-            $request->serviceAreas()->sync($this->serviceAreaIds(array_values($payload['serviceAreas'])));
-
-            $request->setRelation('bloodBikeGroupHandoffs', collect());
-            if (array_key_exists('bloodBikeGroupId', $collection)) {
-                $this->bloodBikeGroupHandoffs->sync(
-                    $request,
-                    BloodBikeGroupHandoffEnd::Collection,
-                    $collection['bloodBikeGroupId'],
-                );
-            }
-            if (array_key_exists('bloodBikeGroupId', $delivery)) {
-                $this->bloodBikeGroupHandoffs->sync(
-                    $request,
-                    BloodBikeGroupHandoffEnd::Delivery,
-                    $delivery['bloodBikeGroupId'],
-                );
-            }
-
-            $leg = DeliveryLeg::query()->create([
-                'id' => $sharedId,
-                'request_id' => $request->id,
-                'leg_number' => 1,
-                'reference' => $reference,
-                'status' => JobStatus::New,
-                'collection_place_id' => $collectionPlace->id,
-                'delivery_place_id' => $deliveryPlace->id,
-                'collection_notes' => $this->normaliseOptionalText($collection['notes'] ?? null),
-                'delivery_notes' => $this->normaliseOptionalText($delivery['notes'] ?? null),
-                'estimated_collection_at' => $this->parseTimestamp($payload['estimatedCollectionAt'] ?? null),
-                'estimated_delivery_at' => $this->parseTimestamp($payload['estimatedDeliveryAt'] ?? null),
-            ]);
-
-            if (array_key_exists('plannedRiderId', $payload) && $payload['plannedRiderId'] !== null) {
-                $leg = $this->setPlannedRider($actor, $leg, $request, (int) $payload['plannedRiderId']);
-            }
-
-            Log::info('Delivery job created.', [
-                'job_id' => $leg->id,
-                'reference' => $reference,
-                'user_id' => $actor->id,
-            ]);
+            $occurredAt = now();
+            $leg = $this->createLeg($actor, $payload);
+            $this->recordCreated($actor, $leg, $occurredAt);
 
             return $this->loadLeg($leg);
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function createLeg(User $actor, array $payload): DeliveryLeg
+    {
+        $sender = $payload['sender'];
+        $collection = $payload['collection'];
+        $delivery = $payload['delivery'];
+
+        $collectionPlace = $this->upsertPlace($collection);
+        $deliveryPlace = $this->upsertPlace($delivery);
+
+        $jobType = JobType::tryFrom((string) ($payload['jobType'] ?? '')) ?? JobType::Standard;
+        $mother = $jobType === JobType::Milk && is_array($payload['mother'] ?? null) ? $payload['mother'] : null;
+
+        $senderParty = Party::query()->create([
+            'name' => $sender['name'],
+            'phone' => $sender['phone'],
+            'organisation' => $this->normaliseOptionalText($sender['organisation'] ?? null),
+        ]);
+
+        $contents = (string) $payload['contents'];
+        $otherContents = OtherContents::isOtherName($contents)
+            ? OtherContents::normalise($payload['otherContents'] ?? null)
+            : null;
+        $contentTypeId = JobContentType::query()
+            ->where('name', $contents)
+            ->value('id');
+
+        $sharedId = (string) Str::uuid();
+        $reference = $this->nextReference();
+
+        $request = DeliveryRequest::query()->create([
+            'id' => $sharedId,
+            'reference' => $reference,
+            'status' => JobStatus::New,
+            'job_type' => $jobType,
+            'is_bereavement' => $mother !== null && filter_var($payload['isBereavement'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            'sender_party_id' => $senderParty->id,
+            'content_type_id' => $contentTypeId,
+            'content_label_snapshot' => $contents,
+            'other_contents' => $otherContents,
+            'scheduled_collection_at' => $this->parseTimestamp($payload['scheduledCollectionAt'] ?? null),
+            'created_by_user_id' => $actor->id,
+        ]);
+
+        if ($jobType === JobType::Milk) {
+            $motherPartyId = null;
+            if ($mother !== null) {
+                $motherPartyId = Party::query()->create([
+                    'name' => $this->normaliseOptionalText($mother['name'] ?? null),
+                    'phone' => $this->normaliseOptionalText($mother['phone'] ?? null),
+                    'phone_secondary' => $this->normaliseOptionalText($mother['secondaryPhone'] ?? null),
+                ])->id;
+            }
+
+            MilkJobDetail::query()->create([
+                'delivery_request_id' => $request->id,
+                'milk_millilitres' => $payload['milkMillilitres'],
+                'mother_party_id' => $motherPartyId,
+            ]);
+        }
+
+        $request->serviceAreas()->sync($this->serviceAreaIds(array_values($payload['serviceAreas'])));
+
+        $request->setRelation('bloodBikeGroupHandoffs', collect());
+        if (array_key_exists('bloodBikeGroupId', $collection)) {
+            $this->bloodBikeGroupHandoffs->sync(
+                $request,
+                BloodBikeGroupHandoffEnd::Collection,
+                $collection['bloodBikeGroupId'],
+            );
+        }
+        if (array_key_exists('bloodBikeGroupId', $delivery)) {
+            $this->bloodBikeGroupHandoffs->sync(
+                $request,
+                BloodBikeGroupHandoffEnd::Delivery,
+                $delivery['bloodBikeGroupId'],
+            );
+        }
+
+        $leg = DeliveryLeg::query()->create([
+            'id' => $sharedId,
+            'request_id' => $request->id,
+            'leg_number' => 1,
+            'reference' => $reference,
+            'status' => JobStatus::New,
+            'collection_place_id' => $collectionPlace->id,
+            'delivery_place_id' => $deliveryPlace->id,
+            'collection_notes' => $this->normaliseOptionalText($collection['notes'] ?? null),
+            'delivery_notes' => $this->normaliseOptionalText($delivery['notes'] ?? null),
+            'estimated_collection_at' => $this->parseTimestamp($payload['estimatedCollectionAt'] ?? null),
+            'estimated_delivery_at' => $this->parseTimestamp($payload['estimatedDeliveryAt'] ?? null),
+        ]);
+
+        if (array_key_exists('plannedRiderId', $payload) && $payload['plannedRiderId'] !== null) {
+            $leg = $this->setPlannedRider($actor, $leg, $request, (int) $payload['plannedRiderId']);
+        }
+
+        Log::info('Delivery job created.', [
+            'job_id' => $leg->id,
+            'reference' => $reference,
+            'user_id' => $actor->id,
+        ]);
+
+        return $leg;
     }
 
     /**
@@ -329,8 +345,21 @@ final class DeliveryJobService
                 ]);
             }
 
+            $previous = $request->scheduled_collection_at;
             $scheduledAt = $this->parseTimestamp($payload['scheduledCollectionAt']);
             $request->fill(['scheduled_collection_at' => $scheduledAt])->save();
+
+            $unchanged = $previous !== null
+                && $scheduledAt !== null
+                && $previous->equalTo($scheduledAt);
+
+            if (! $unchanged) {
+                $subject = $job instanceof DeliveryLeg ? $job : $request;
+                $this->audit->record($actor, AuditAction::JobScheduled, JobAudit::entityId($subject), JobAudit::details($subject, [
+                    'previous' => $this->auditTimestamp($previous),
+                    'next' => $this->auditTimestamp($scheduledAt),
+                ]));
+            }
 
             Log::info('Delivery job scheduled.', [
                 'job_id' => $request->id,
@@ -360,6 +389,11 @@ final class DeliveryJobService
             $plannedRiderId = $soleLeg->planned_rider_id;
             $soleLeg->delete();
             $this->createRelayLegs($actor, $request, $routePoints, $plannedRiderId);
+
+            $request->refresh();
+            $this->audit->record($actor, AuditAction::JobRelayCreated, JobAudit::entityId($request), JobAudit::details($request, [
+                'legCount' => count($routePoints) - 1,
+            ]));
 
             Log::info('Delivery job converted to a relay.', [
                 'job_id' => $request->id,
@@ -400,6 +434,13 @@ final class DeliveryJobService
             $updated = $this->reloadAfterAllocate($locked);
             $this->syncRelayParentFromLeg($updated);
 
+            $action = $previousShiftId === null ? AuditAction::JobAllocated : AuditAction::JobReallocated;
+            $details = ['shiftId' => $shift->id];
+            if ($previousShiftId !== null) {
+                $details['previousShiftId'] = $previousShiftId;
+            }
+            $this->audit->record($actor, $action, JobAudit::entityId($updated), JobAudit::details($updated, $details));
+
             Log::info($previousShiftId === null ? 'Delivery job allocated.' : 'Delivery job re-allocated.', [
                 'job_id' => $updated->id,
                 'shift_id' => $shift->id,
@@ -439,6 +480,8 @@ final class DeliveryJobService
 
             $updated = $this->loadLeg($locked->refresh());
             $this->syncRelayParentFromLeg($updated);
+
+            $this->audit->record($actor, AuditAction::JobCollected, JobAudit::entityId($updated), JobAudit::details($updated));
 
             Log::info('Delivery job collected.', [
                 'job_id' => $updated->id,
@@ -502,6 +545,8 @@ final class DeliveryJobService
             $updated = $this->loadLeg($locked->refresh());
             $this->syncRelayParentFromLeg($updated);
 
+            $this->audit->record($actor, AuditAction::JobDelivered, JobAudit::entityId($updated), JobAudit::details($updated));
+
             Log::info('Delivery job delivered.', [
                 'job_id' => $updated->id,
                 'user_id' => $actor->id,
@@ -535,6 +580,11 @@ final class DeliveryJobService
 
             $updated = $this->loadLeg($locked->refresh());
             $this->syncRelayParentFromLeg($updated);
+
+            $this->audit->record($actor, AuditAction::JobCancelled, JobAudit::entityId($updated), JobAudit::details($updated, [
+                'reasonId' => $updated->cancellation_reason_id,
+                'reason' => $updated->cancellation_reason_snapshot,
+            ]));
 
             Log::info('Delivery job cancelled.', [
                 'job_id' => $updated->id,
@@ -688,6 +738,11 @@ final class DeliveryJobService
         $request->fill([
             'status' => JobStatus::Cancelled,
         ])->save();
+
+        $this->audit->record($actor, AuditAction::JobCancelled, JobAudit::entityId($request), JobAudit::details($request, [
+            'reasonId' => $cancellation['cancellation_reason_id'],
+            'reason' => $cancellation['cancellation_reason_snapshot'],
+        ]));
 
         Log::info('Relay delivery job cancelled.', [
             'job_id' => $request->id,
@@ -933,12 +988,39 @@ final class DeliveryJobService
         return DB::transaction(function () use ($actor, $payload, $rider): DeliveryLeg {
             unset($payload['plannedRiderId']);
 
-            $leg = $this->create($actor, $payload);
+            $occurredAt = now();
+            $leg = $this->createLeg($actor, $payload);
             /** @var DeliveryRequest $request */
             $request = $leg->request;
 
-            return $this->loadLeg($this->assignPlannedRider($actor, $leg, $request, $rider));
+            $leg = $this->assignPlannedRider($actor, $leg, $request, $rider);
+            $leg->planned_rider_id = $rider->id;
+            $this->recordCreated($actor, $leg, $occurredAt, $rider->id);
+
+            return $this->loadLeg($leg);
         });
+    }
+
+    private function recordCreated(User $actor, DeliveryLeg $leg, CarbonInterface $occurredAt, ?string $plannedRiderId = null): void
+    {
+        $details = [];
+        $riderId = $plannedRiderId ?? $leg->planned_rider_id;
+        if ($riderId !== null) {
+            $details['plannedRiderId'] = $riderId;
+        }
+
+        $this->audit->record(
+            $actor,
+            AuditAction::JobCreated,
+            JobAudit::entityId($leg),
+            JobAudit::details($leg, $details),
+            $occurredAt,
+        );
+    }
+
+    private function auditTimestamp(?CarbonInterface $at): ?string
+    {
+        return $at?->copy()->utc()->format('Y-m-d\TH:i:s.u\Z');
     }
 
     /**
